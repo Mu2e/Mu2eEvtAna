@@ -234,6 +234,8 @@ class EnvelopeFit:
         self.chi2, self.ndof, self.nparams = chi2, ndof, nparams
         self.accepted, self.reason, self.pvalue, self.ftest = accepted, reason, pvalue, ftest
         self.expected = None  # expected events per bin (fit model incl. fixed processes)
+        self.result = None    # RooFitResult of the sideband fit (None if it failed)
+        self.n_side = None    # the fit's yield variable (events over the full range; the fit sees its sideband fraction)
 
     @property
     def label(self):
@@ -300,6 +302,8 @@ class Envelope:
         if n_data_side <= 0:
             raise EnvelopeError(f"{self.where}: no data in the sidebands")
         fixed_vals = np.asarray(fixed) if fixed is not None else np.zeros(len(data_vals))
+        self.edges, self.side = edges, side   # for window_yield
+        self.obs = obs
         self.fixed = fixed_vals   # kept for the figure of the functions (plots.plot_envelope)
         self.blind = tuple(blind)
         n_fixed_side = float(fixed_vals[side].sum())
@@ -354,6 +358,7 @@ class Envelope:
                         reason = f"no significant improvement over order {prev.order} (p(F) = {ftest:.3g})"
                 fit = EnvelopeFit(family, order, pdf, chi2, ndof, nparams, ok, reason, pvalue, ftest)
                 fit.expected = expected
+                fit.result, fit.n_side = self._last
                 self.fits.append(fit)
                 log(f"    {fit.label:34s} {nparams:2d} par  chi2/ndof = {chi2:8.2f}/{ndof:3d}  p = {pvalue:8.2e}"
                     f"{'' if ftest is None else f'  p(F) = {ftest:8.2e}'}  "
@@ -393,6 +398,46 @@ class Envelope:
         self.cat = cat
         return multi, cat, n_env
 
+    def window_yield(self, lo, hi, fit=None):
+        """(yield, uncertainty) of the function in the bins [lo, hi) of the channel: the function's sideband fit
+        (default: the best function of the envelope) extrapolated to the window, with the uncertainty propagated
+        from the fit's covariance matrix (the yield, which carries the Poisson uncertainty of the sideband
+        count, and the shape parameters), linearly. The fixed backgrounds are not included. The uncertainty is None
+        if the fit has no covariance matrix."""
+        fit = fit or self.accepted[self.best]
+        result = fit.result
+        if result is None or result.covQual() < 1:
+            return float(fit.expected[lo:hi].sum() - self.fixed[lo:hi].sum()), None
+        pars = {p.GetName(): p for p in fit.pdf.getParameters(ROOT.RooArgSet(self.obs))
+                if isinstance(p, ROOT.RooRealVar)}
+        pars[fit.n_side.GetName()] = fit.n_side
+        floating = result.floatParsFinal()
+        names = [floating.at(i).GetName() for i in range(floating.getSize())]
+        cov = result.covarianceMatrix()
+        cov = np.array([[cov[i][j] for j in range(len(names))] for i in range(len(names))])
+        variables = [pars[n] for n in names]
+
+        def value():
+            frac = bin_fractions(fit.pdf, self.obs, self.edges)
+            return float(fit.n_side.getVal() * frac[lo:hi].sum())   # the yield variable is the full-range one
+
+        nominal = [v.getVal() for v in variables]
+        y0 = value()
+        grad = np.zeros(len(names))
+        for i, v in enumerate(variables):
+            h = 0.1 * math.sqrt(max(cov[i, i], 0.))
+            if h <= 0.:
+                continue
+            v.setVal(nominal[i] + h)
+            up = value()
+            v.setVal(nominal[i] - h)
+            down = value()
+            v.setVal(nominal[i])
+            grad[i] = (up - down) / (2. * h)
+        for v, x in zip(variables, nominal):
+            v.setVal(x)
+        return y0, float(math.sqrt(max(grad @ cov @ grad, 0.)))
+
     def _fit(self, pdf, obs, edges, data_vals, fixed_vals, side, n_data_side, n_fixed_side, seed=None):
         """RooFit extended fit of pdf + the fixed backgrounds to the sideband data (the fixed part held at its
         expected sideband yield, the function's sideband yield floating), from several starting points. Returns the
@@ -423,7 +468,7 @@ class Envelope:
         rng = np.random.default_rng(len(params) * 7919 + len(edges))
         for _ in range(self.starts - 1):
             starts.append(np.array([rng.uniform(p.getMin(), p.getMax()) for p in params]))
-        best_nll, best_vals = None, None
+        best_nll, best_vals, best_result, best_n = None, None, None, None
         for start in starts:
             for p, v in zip(params, start):
                 p.setVal(float(v))
@@ -433,11 +478,13 @@ class Envelope:
                                  ROOT.RooFit.PrintEvalErrors(-1))
             nll = result.minNll() if result and result.status() in (0, 1) else None
             if nll is not None and np.isfinite(nll) and (best_nll is None or nll < best_nll):
-                best_nll, best_vals = nll, [p.getVal() for p in params]
+                best_nll, best_vals, best_result, best_n = nll, [p.getVal() for p in params], result, n_env.getVal()
+        self._last = (best_result, n_env)   # the covariance of the best fit, for window_yield
         if best_vals is None:
             return None, float("inf"), int(side.sum())
         for p, v in zip(params, best_vals):
             p.setVal(v)
+        n_env.setVal(best_n)
         frac = bin_fractions(pdf, obs, edges)
         fs = frac[side].sum()
         if not np.isfinite(fs) or fs <= 0 or np.any(frac < 0):
