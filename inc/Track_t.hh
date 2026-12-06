@@ -90,7 +90,10 @@ namespace Mu2eEvtAna {
     // float PID       () const { return -1000.f; }
     float AltTrkQual() const { return (track_) ? trkqual_      : -1000.f; }
     float AltPID    () const { return (track_) ? pid_          : -1000.f; }
-    float TrkPID    () const { return (track_) ? trkpid_       : -1000.f; }
+    // Official tracker-only (no calo) PID from EventNtuple (trkpid_trk branch)
+    float TrkPID    () const { return (track_ && track_->trkpid_trk && track_->trkpid_trk->valid) ? track_->trkpid_trk->result : -1000.f; }
+    // Locally evaluated tracker-only PID MVA
+    float AltTrkPID () const { return (track_) ? trkpid_       : -1000.f; }
     float CosmicID  () const { return (track_) ? cosmic_id_    : -1000.f; }
     float TTSlope   () const { return (track_ && track_->trkdtdt) ? track_->trkdtdt->slope    :     0.f; }
     float TTSlopeUnc() const { return (track_ && track_->trkdtdt) ? track_->trkdtdt->slopeUnc :    -1.f; }

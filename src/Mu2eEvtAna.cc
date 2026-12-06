@@ -262,6 +262,7 @@ namespace Mu2eEvtAna {
     Hist->fPID[0]        = new TH1F("pid"         ,Form("%s: PID MVA score"                        ,Folder),  200,   -1.,    1.);
     Hist->fPID[1]        = new TH1F("pid_1"       ,Form("%s: PID MVA score"                        ,Folder),  200,   -1.,    1.);
     Hist->fPID[2]        = new TH1F("trkpid"      ,Form("%s: TrkPID MVA score"                     ,Folder),  200,   -1.,    1.);
+    Hist->fPID[3]        = new TH1F("alttrkpid"   ,Form("%s: Local AltTrkPID MVA score"            ,Folder),  200,   -1.,    1.);
     Hist->fCosmicID      = new TH1F("cosmic_id"   ,Form("%s: Cosmic MVA score"                     ,Folder),  200,   -1.,    1.);
     Hist->fClusterE      = new TH1F("clusterE"    ,Form("%s: track's cluster energy"               ,Folder),  600,    0.,  300.);
     Hist->fClusterDisk   = new TH1D("clusterDisk" ,Form("%s: track's cluster energy"               ,Folder),   3,   -1.,    2.);
@@ -717,6 +718,7 @@ namespace Mu2eEvtAna {
     Hist->fPID[0]->Fill(Track->PID(), Weight);
     Hist->fPID[1]->Fill(Track->AltPID(), Weight);
     Hist->fPID[2]->Fill(Track->TrkPID(), Weight);
+    Hist->fPID[3]->Fill(Track->AltTrkPID(), Weight);
     Hist->fCosmicID->Fill(Track->CosmicID(), Weight);
     Hist->fClusterE->Fill(Track->ECluster(), Weight);
     Hist->fDt->Fill(Track->Dt(), Weight);
