@@ -65,30 +65,30 @@ namespace DATA {
 
 
     // Reduced tracker configuration
-    datasets.emplace_back(false,  "cele0b0s5r0102", "nts.mu2e.CeEndpointOnSpill.MDC2025be_best_v2_0.root"                );
-    datasets.emplace_back(false,  "dio00b0s5r0102", "nts.mu2e.DIOtail95OnSpill.MDC2025be_best_v2_0.root"                 );
-    datasets.emplace_back(ele  ,  "cele1b1s5r0102", "nts.mu2e.CeMLeadingLogMix1BB.MDC2025be_best_v2_0.root"              );
-    datasets.emplace_back(pos  ,  "cpos1b1s5r0102", "nts.mu2e.CePLeadingLogMix1BB.MDC2025be_best_v2_0.root"              );
-    datasets.emplace_back(true ,  "cry4ab1s5r0102", "nts.mu2e.CosmicSignalMix1BB.MDC2025be_best_v2_0.root"               );
-    datasets.emplace_back(false,  "cry4ab0s5r0102", "nts.mu2e.CosmicSignalOnSpill.MDC2025be_best_v2_0-001.root"          );
-    datasets.emplace_back(false,  "cry4abns5r0102", "nts.mu2e.CosmicSignalOffSpill-LH.MDC2025be_best_v1_1.root"          );
-    datasets.emplace_back(ele  ,  "dio00b1s5r0102", "nts.mu2e.DIOtail95Mix1BB.MDC2025be_best_v2_0.root"                  );
-    datasets.emplace_back(true ,  "rmce0b1s5r0102", "nts.mu2e.RMCPhaseSpace0NExternalMix1BB.MDC2025be_best_v2_0.root"    );
-    datasets.emplace_back(pos  ,  "rmce1b1s5r0102", "nts.mu2e.RMCPhaseSpace1NExternalMix1BB.MDC2025be_best_v2_0.root"    );
-    datasets.emplace_back(pos  ,  "rmci0b1s5r0102", "nts.mu2e.RMCPhaseSpace0NInternalMix1BB.MDC2025be_best_v2_0.root"    );
-    datasets.emplace_back(pos  ,  "rmci1b1s5r0102", "nts.mu2e.RMCPhaseSpace1NInternalMix1BB.MDC2025be_best_v2_0.root"    );
-    datasets.emplace_back(true ,  "rpce1b1s5r0102", "nts.mu2e.RPCExternalPhysicalMix1BB.MDC2025be_best_v2_0.root"        );
-    datasets.emplace_back(true ,  "rpci1b1s5r0102", "nts.mu2e.RPCInternalPhysicalMix1BB.MDC2025be_best_v2_0.root"        );
-    datasets.emplace_back(true ,  "pbar1b1s5r0102", "nts.mu2e.PbarResamplingMix1BB.MDC2025be_best_v2_0.root"             );
-    datasets.emplace_back(false,  "fpos0b1s5r0102", "nts.mu2e.FlatePlusMix1BB.MDC2025be_best_v2_0.root"                  );
-    datasets.emplace_back(false,  "mds3cb1s5r0102", "nts.mu2e.ensembleMDS3cMix1BB.MDC2025be_best_v2_0.root"              );
-    datasets.emplace_back(false,  "mds3db0s5r0102", "nts.mu2e.ensembleMDS3dOnSpill.MDC2025be_best_v2_0-001.root"         );
+    datasets.emplace_back(false,  "cele0b0s5r0103", "nts.mu2e.CeEndpointOnSpill.MDC2025bi_best_v2_0.root"                );
+    datasets.emplace_back(false,  "dio00b0s5r0103", "nts.mu2e.DIOtail95OnSpill.MDC2025bi_best_v2_0.root"                 );
+    datasets.emplace_back(ele  ,  "cele1b1s5r0103", "nts.mu2e.CeMLeadingLogMix1BB.MDC2025bi_best_v2_0.root"              );
+    datasets.emplace_back(pos  ,  "cpos1b1s5r0103", "nts.mu2e.CePLeadingLogMix1BB.MDC2025bi_best_v2_0.root"              );
+    datasets.emplace_back(true ,  "cry4ab1s5r0103", "nts.mu2e.CosmicSignalMix1BB.MDC2025bi_best_v2_0.root"               );
+    datasets.emplace_back(false,  "cry4ab0s5r0103", "nts.mu2e.CosmicSignalOnSpill.MDC2025bi_best_v2_0-001.root"          );
+    datasets.emplace_back(false,  "cry4abns5r0103", "nts.mu2e.CosmicSignalOffSpill-LH.MDC2025bi_best_v1_1.root"          );
+    datasets.emplace_back(ele  ,  "dio00b1s5r0103", "nts.mu2e.DIOtail95Mix1BB.MDC2025bi_best_v2_0.root"                  );
+    datasets.emplace_back(true ,  "rmce0b1s5r0103", "nts.mu2e.RMCPhaseSpace0NExternalMix1BB.MDC2025bi_best_v2_0.root"    );
+    datasets.emplace_back(pos  ,  "rmce1b1s5r0103", "nts.mu2e.RMCPhaseSpace1NExternalMix1BB.MDC2025bi_best_v2_0.root"    );
+    datasets.emplace_back(pos  ,  "rmci0b1s5r0103", "nts.mu2e.RMCPhaseSpace0NInternalMix1BB.MDC2025bi_best_v2_0.root"    );
+    datasets.emplace_back(pos  ,  "rmci1b1s5r0103", "nts.mu2e.RMCPhaseSpace1NInternalMix1BB.MDC2025bi_best_v2_0.root"    );
+    datasets.emplace_back(true ,  "rpce1b1s5r0103", "nts.mu2e.RPCExternalPhysicalMix1BB.MDC2025bi_best_v2_0.root"        );
+    datasets.emplace_back(true ,  "rpci1b1s5r0103", "nts.mu2e.RPCInternalPhysicalMix1BB.MDC2025bi_best_v2_0.root"        );
+    datasets.emplace_back(true ,  "pbar1b1s5r0103", "nts.mu2e.PbarResamplingMix1BB.MDC2025bi_best_v2_0.root"             );
+    datasets.emplace_back(false,  "fpos0b1s5r0103", "nts.mu2e.FlatePlusMix1BB.MDC2025bi_best_v2_0.root"                  );
+    datasets.emplace_back(false,  "mds3cb1s5r0103", "nts.mu2e.ensembleMDS3cMix1BB.MDC2025bi_best_v2_0.root"              );
+    datasets.emplace_back(false,  "mds3db0s5r0103", "nts.mu2e.ensembleMDS3dOnSpill.MDC2025bi_best_v2_0-001.root"         );
 
     // For PID/tests
-    datasets.emplace_back(false,  "fele0b1s5r0102", "nts.mu2e.FlateMinusMix1BB.MDC2025be_best_v2_0.root"                 );
-    datasets.emplace_back(false,  "fpos0b1s5r0102", "nts.mu2e.FlatePlusMix1BB.MDC2025be_best_v2_0.root"                  );
-    datasets.emplace_back(false,  "fmum0b1s5r0102", "nts.mu2e.FlatMuMinusMix1BB.MDC2025be_best_v2_0.root"                );
-    datasets.emplace_back(ele  ,  "fgam0b1s5r0102", "nts.mu2e.FlatGammaMix1BB.MDC2025be_best_v2_0.root"                  );
+    datasets.emplace_back(false,  "fele0b1s5r0103", "nts.mu2e.FlateMinusMix1BB.MDC2025bi_best_v2_0.root"                 );
+    datasets.emplace_back(false,  "fpos0b1s5r0103", "nts.mu2e.FlatePlusMix1BB.MDC2025bi_best_v2_0.root"                  );
+    datasets.emplace_back(false,  "fmum0b1s5r0103", "nts.mu2e.FlatMuMinusMix1BB.MDC2025bi_best_v2_0.root"                );
+    datasets.emplace_back(ele  ,  "fgam0b1s5r0103", "nts.mu2e.FlatGammaMix1BB.MDC2025bi_best_v2_0.root"                  );
 
     // Nominal-target OnSpill (unmixed) references for the alternate target samples. There is no CeEndpointOnSpill at
     // au_best_v1_5, so the signal reference is CeMLeadingLog. N(events) and N(gen) are from the mcs datasets; the
