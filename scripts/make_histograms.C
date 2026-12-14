@@ -42,7 +42,7 @@ int make_histograms(int processes = 1, TString dataset = "", const int mode = 1,
   const TString tag = (name_tag != "") ? name_tag : (file_input ? DefaultNameTag(dataset) : dataset);
   const bool is_run1b = TString(function) == "run1b_ana";
   if(is_run1b) preselection_ = "trig_calo_cluster_50 > 0"; // require the calo trigger for Run 1B datasets to speed up processing
-  const bool use_reduced_tracker = true; // r0102 vs r0101 samples
+  const bool use_reduced_tracker = true; // r0103 vs r0101 samples
 
   // if(tag.BeginsWith("cele")) max_entries = min(max_entries, Long64_t(1e6/n_threads)); // don't need as many signal events
   if(tag.BeginsWith("cpos")) max_entries = min(max_entries, Long64_t(1e6/n_threads));
@@ -78,7 +78,7 @@ int make_histograms(int processes = 1, TString dataset = "", const int mode = 1,
       if(!config.process_) continue;
       const bool is_run1b_data = config.name_.EndsWith("r0204");
       if(is_run1b_data != is_run1b) continue;
-      const bool is_reduced_tracker_data = config.name_.EndsWith("r0102");
+      const bool is_reduced_tracker_data = config.name_.EndsWith("r0102") || config.name_.EndsWith("r0103");
       if(is_reduced_tracker_data != use_reduced_tracker) continue;
     }
     if(dataset != "" && config.name_ != dataset) continue;
