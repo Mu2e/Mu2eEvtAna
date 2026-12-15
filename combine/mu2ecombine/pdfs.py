@@ -5,6 +5,11 @@ Predefined functions (name: parameters), each built as an ordinary RooFit PDF:
                                                   RooGaussian process PDF as a constraint term)
   cb:           mean, sigma, alpha, n            RooCrystalBall (low-side tail; negative alpha for a high-side tail)
   dscb:         mean, sigma, sigmaR, alphaL, nL, alphaR, nR    RooCrystalBall, double-sided
+  landau_cb:    mean, a, b, alpha1, n1, alpha2, n2   Landau-like core exp(a(b t - e^(b t))), t = x - mean, with
+                                                 power-law tails below mean - alpha1 and above mean + alpha2
+                                                 (alphas in observable units; mean is the mode). The same function
+                                                 as Combine's RooLandauCB (legacy signal_model.C fit_version 1),
+                                                 built as a RooGenericPdf so any Combine build can read it.
   exponential:  slope                            RooExponential
   power:        index                            RooPowerLaw (x^index, needs x > 0)
   chebychev:    c1..c<order>                     RooChebychev
@@ -21,7 +26,7 @@ import numpy as np
 
 from .hist import arrays
 
-FUNCTIONS = ("gauss", "cb", "dscb", "exponential", "power", "chebychev", "bernstein", "exp_poly", "endpoint", "uniform")
+FUNCTIONS = ("gauss", "cb", "dscb", "landau_cb", "exponential", "power", "chebychev", "bernstein", "exp_poly", "endpoint", "uniform")
 
 
 class PdfError(ValueError):
@@ -52,6 +57,12 @@ def default_params(function, xmin, xmax, peak, width, order):
         elif function == "cb":
             d.update({"alpha": (1.5, 0.1, 10.), "n": (3., 1.01, 50.)})
         return d
+    if function == "landau_cb":
+        # the core's width is ~1/(b sqrt(a)); alphas are distances from the mode in observable units
+        return {"mean": (peak, xmin - span, xmax + span), "a": (0.5, 0.05, 10.),
+                "b": (1.4 / width, 0.1 / span, 1000. / span),
+                "alpha1": (width, 1e-3 * span, span), "n1": (3., 1.01, 50.),
+                "alpha2": (0.75 * width, 1e-3 * span, span), "n2": (3., 1.01, 50.)}
     if function == "exponential":
         return {"slope": (-1. / span, -100. / span, 100. / span)}
     if function == "power":
@@ -70,6 +81,25 @@ def default_params(function, xmin, xmax, peak, width, order):
         return {}
     raise PdfError(f"unknown function '{function}' (available: {', '.join(FUNCTIONS)}, or pass a RooAbsPdf)")
 
+
+def _landau_cb_formula():
+    """RooGenericPdf formula of the Landau-core Crystal Ball, @0..@7 = x, mean, a, b, alpha1, n1, alpha2, n2.
+    Each piece is evaluated at t clamped to its own region, so the unused pieces stay finite (0 * inf would be nan)."""
+    t = "(@0 - @1)"
+    core_t = f"TMath::Max(-@4, TMath::Min({t}, @6))"
+    left_t = f"TMath::Min({t}, -@4)"
+    right_t = f"TMath::Max({t}, @6)"
+    core = f"TMath::Exp(@2*(@3*{core_t} - TMath::Exp(@3*{core_t})))"
+    b1 = "(-@4 + @5/(@2*@3*(1. - TMath::Exp(-@3*@4))))"
+    a1 = f"(TMath::Exp(@2*(-@3*@4 - TMath::Exp(-@3*@4)))*TMath::Power({b1} + @4, @5))"
+    left = f"{a1}*TMath::Power({b1} - {left_t}, -@5)"
+    b2 = "(-@6 + @7/(@2*@3*(TMath::Exp(@3*@6) - 1.)))"
+    a2 = f"(TMath::Exp(@2*(@3*@6 - TMath::Exp(@3*@6)))*TMath::Power({b2} + @6, @7))"
+    right = f"{a2}*TMath::Power({b2} + {right_t}, -@7)"
+    return (f"({t} <= -@4)*{left} + ({t} > -@4 && {t} < @6)*{core} + ({t} >= @6)*{right}")
+
+
+_LANDAU_CB = _landau_cb_formula()
 
 _quiet = False
 
@@ -128,6 +158,9 @@ def make_pdf(function, obs, name, hist, order=None, params=None):
         far, n = ROOT.RooConstVar(f"{name}_far", "", 50.), ROOT.RooConstVar(f"{name}_n", "", 2.)
         keep += [far, n]
         pdf = ROOT.RooCrystalBall(name, name, obs, v["mean"], v["sigma"], far, n, far, n)
+    elif function == "landau_cb":
+        pdf = ROOT.RooGenericPdf(name, name, _LANDAU_CB, ROOT.RooArgList(
+            obs, v["mean"], v["a"], v["b"], v["alpha1"], v["n1"], v["alpha2"], v["n2"]))
     elif function == "exponential":
         pdf = ROOT.RooExponential(name, name, obs, v["slope"])
     elif function == "power":

@@ -129,8 +129,8 @@ Not supported yet: a top-level `Fit`, `Pdf` or `Envelope` process in a 2D channe
 | `Product(x_shape, y_shape, rate=None)` | A factorized 2D shape for a channel on two observables (see [2D observables](#2d-observables)). |
 | `Envelope(families=, absorbs=[...])` | Data-driven background: function families fit to the data outside the blind window, then discrete profiling (`RooMultiPdf`). `absorbs` lists the MC processes it replaces. On Asimov data a function is accepted if p(χ² + ndof, ndof) > `chisq_p_min` (a correct shape has χ² ≈ 0 there). |
 
-Predefined names for `Fit` build ordinary RooFit PDFs: `gauss`, `cb`, `dscb` (`RooCrystalBall`), `exponential`, `power`,
-`chebychev`, `bernstein`, `exp_poly`, `endpoint`, and `uniform` (see `mu2ecombine/pdfs.py`). Their starting values come
+Predefined names for `Fit` build ordinary RooFit PDFs: `gauss`, `cb`, `dscb` (`RooCrystalBall`), `landau_cb` (Landau core with
+power-law tails, as in Combine's `RooLandauCB`), `exponential`, `power`, `chebychev`, `bernstein`, `exp_poly`, `endpoint`, and `uniform` (see `mu2ecombine/pdfs.py`). Their starting values come
 from the histogram, and `params={name: value | (init, lo, hi)}` overrides them. Gaussian cores are Crystal Balls with far
 tails, because Combine treats a top-level `RooGaussian` process PDF as a constraint term.
 
