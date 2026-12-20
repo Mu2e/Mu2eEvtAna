@@ -1,0 +1,65 @@
+{
+  "schema": "mu2eevtana.selections/1",
+  "description": "Example selections for a negative-charge signal search: two track-ID cut sets, each with CRV, time and charge control regions",
+  "cuts": {
+    "electron": {"var": "trk.charge", "max": 0},
+    "positron": {"var": "trk.charge", "gt": 0},
+    "trigger": {"var": "evt.trigger", "eq": 1},
+    "no_upstream_partner": {"var": "trk.upstream_veto", "eq": 0},
+    "no_other_track": {"var": "trk.multi_trk", "eq": 0},
+    "st_boundary": {"var": "trk.st_boundary", "eq": 1},
+    "st_intersections": {"var": "trk.n_st_inter", "gt": 0},
+    "no_opa": {"var": "trk.opa_inter", "eq": 0},
+    "no_tsda": {"var": "trk.tsda_inter", "eq": 0},
+    "crv_veto": {"var": "crv.dt", "quant": "none", "gt": 0, "max": 150},
+    "p_window": {"any": [{"all": [{"var": "evt.is_dio_like", "eq": 0}, {"var": "trk.p", "gt": 90, "max": 110}]}, {"all": [{"var": "evt.is_dio_like", "eq": 1}, {"var": "trk.p", "gt": 97, "max": 110}]}]},
+    "t0_lower": {"any": [{"var": "evt.is_offspill", "eq": 1}, {"var": "trk.t0", "gt": 540}]},
+    "t0_window": {"any": [{"var": "evt.is_offspill", "eq": 1}, {"all": [{"var": "trk.t0", "gt": 540}, {"var": "trk.t0", "max": 1650}]}]},
+    "t0_early": {"all": [{"var": "evt.is_offspill", "eq": 0}, {"var": "trk.t0", "le": 540}]},
+    "a_pid": {"all": [{"var": "trk.pid", "gt": 0.54}, {"var": "trk.cluster_e", "gt": 0}]},
+    "a_tdip": {"var": "trk.tdip", "gt": 0.575, "max": 0.85},
+    "a_trkqual": {"var": "trk.trkqual", "gt": 0.155},
+    "a_nactive": {"var": "trk.nactive", "min": 20},
+    "a_t0err": {"var": "trk.t0err", "max": 0.85},
+    "b_pid": {"all": [{"var": "trk.pid", "gt": 0.574}, {"var": "trk.cluster_e", "gt": 0}]},
+    "b_tdip": {"var": "trk.tdip", "gt": 0.56, "max": 0.8787},
+    "b_trkqual": {"var": "trk.trkqual", "gt": 0.145},
+    "b_nactive": {"var": "trk.nactive", "min": 17},
+    "b_t0err": {"var": "trk.t0err", "max": 0.81},
+    "b_d0": {"var": "trk.d0", "gt": -60, "max": 94}
+  },
+  "sets": [
+    {
+      "id": 9075,
+      "name": "sel_a_sr",
+      "description": "Electron selection with a CRV veto, a lower t0 edge and no upper t0 cut",
+      "cuts": ["electron", "trigger", "no_upstream_partner", "no_other_track", "a_pid", "a_tdip", "st_boundary", "st_intersections", "no_opa", "no_tsda", "a_trkqual", "a_nactive", "a_t0err", "p_window", "t0_lower", "crv_veto"],
+      "hists": ["evt", "trk", "crv", "sys", "trs"],
+      "regions": [
+        {"id": 9175, "name": "sel_a_cr_crv", "invert": ["crv_veto"]},
+        {"id": 9275, "name": "sel_a_cr_time", "replace": {"t0_lower": "t0_early"}},
+        {"id": 9375, "name": "sel_a_cr_crv_time", "invert": ["crv_veto"], "replace": {"t0_lower": "t0_early"}},
+        {"id": 9475, "name": "sel_a_cr_charge", "invert": ["electron"]},
+        {"id": 9575, "name": "sel_a_cr_crv_charge", "invert": ["crv_veto", "electron"]},
+        {"id": 9675, "name": "sel_a_cr_time_charge", "invert": ["electron"], "replace": {"t0_lower": "t0_early"}},
+        {"id": 9775, "name": "sel_a_cr_crv_time_charge", "invert": ["crv_veto", "electron"], "replace": {"t0_lower": "t0_early"}}
+      ]
+    },
+    {
+      "id": 9079,
+      "name": "sel_b_sr",
+      "description": "Electron selection with a t0 window; no explicit charge-inverted copy of the same cut",
+      "cuts": ["electron", "trigger", "no_upstream_partner", "no_other_track", "st_boundary", "st_intersections", "no_opa", "no_tsda", "b_trkqual", "b_pid", "b_t0err", "b_tdip", "b_d0", "b_nactive", "p_window", "t0_window", "crv_veto"],
+      "hists": ["evt", "trk", "crv", "sys"],
+      "regions": [
+        {"id": 9179, "name": "sel_b_cr_crv", "invert": ["crv_veto"]},
+        {"id": 9279, "name": "sel_b_cr_time", "replace": {"t0_window": "t0_early"}},
+        {"id": 9379, "name": "sel_b_cr_crv_time", "invert": ["crv_veto"], "replace": {"t0_window": "t0_early"}},
+        {"id": 9479, "name": "sel_b_cr_charge", "replace": {"electron": "positron"}},
+        {"id": 9579, "name": "sel_b_cr_crv_charge", "invert": ["crv_veto"], "replace": {"electron": "positron"}},
+        {"id": 9679, "name": "sel_b_cr_time_charge", "replace": {"t0_window": "t0_early", "electron": "positron"}},
+        {"id": 9779, "name": "sel_b_cr_crv_time_charge", "invert": ["crv_veto"], "replace": {"t0_window": "t0_early", "electron": "positron"}}
+      ]
+    }
+  ]
+}

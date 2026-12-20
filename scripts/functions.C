@@ -15,6 +15,7 @@ int debug_level_ = 0;
 bool use_xrootd_ = true;
 bool require_calo_prirel_ = false; // stop if the ntuple doesn't fill calomcsim prirel (needed by the Run1BAna primary cluster veto)
 TString preselection_ = ""; // Preselection applied to the input ntuple
+TString selection_config_ = ""; // Optional JSON selection-set file (schema mu2eevtana.selections/1), see Mu2eEvtAna/README.md
 
 //------------------------------------------------------------------------------------
 // Analyzer registry: analyzer function name (e.g. "cnv_ana") --> analyzer class and the libraries it needs.
@@ -105,6 +106,14 @@ int RunAnalyzer(Mu2eEvtAna::Mu2eEvtAna* ana, TString input, TString ana_name, Lo
   ana->verbose_ = debug_level_;
   ana->require_calo_prirel_ = require_calo_prirel_;
   ana->preselection_ = preselection_;
+  if(!selection_config_.IsWhitespace()) {
+    TString config_path = selection_config_;
+    gSystem->ExpandPathName(config_path);
+    if(!ana->SetSelectionConfig(config_path.Data())) {
+      cout << "ERROR: Failed to load the selection config " << config_path << endl;
+      return -1;
+    }
+  }
   return ana->Process(max_entries);
 }
 
@@ -124,10 +133,13 @@ bool ReadPreselection(TString file_name, TString& preselection) {
 
 // Process one thread's share of the input, using the file list written by ProcessWithThreads.
 // Called in a child process via functions.C(ana_func, class_name, libraries, name_tag, mode, max_entries, first_entry, thread_id,
-// xrootd, presel_file), where presel_file (if not empty) holds the preselection written by ProcessWithThreads
+// xrootd, presel_file, selection_config), where presel_file (if not empty) holds the preselection written by
+// ProcessWithThreads and selection_config (if not empty) is the path of the JSON selection-set file
 int functions(TString ana_func, TString class_name, TString libraries, TString name_tag, int Mode,
-              Long64_t max_entries, Long64_t first_entry, int thread_id, bool xrootd = true, TString presel_file = "") {
+              Long64_t max_entries, Long64_t first_entry, int thread_id, bool xrootd = true, TString presel_file = "",
+              TString selection_config = "") {
   use_xrootd_ = xrootd;
+  selection_config_ = selection_config;
   preselection_ = "";
   if(presel_file != "" && !ReadPreselection(presel_file, preselection_)) {
     cout << "ERROR: Preselection file not found: " << presel_file << endl;
@@ -234,12 +246,20 @@ int ProcessWithThreads(TString ana_func, TString input, int Mode,
     cout << "Preselection: " << preselection_ << " (" << presel_file << ")" << endl;
   }
 
+  // The selection-set file is passed by (absolute) path
+  TString config_path = selection_config_;
+  if(!config_path.IsWhitespace()) {
+    gSystem->ExpandPathName(config_path);
+    if(!gSystem->IsAbsoluteFileName(config_path)) config_path = gSystem->PrependPathName(gSystem->pwd(), config_path);
+    cout << "Selection config: " << config_path << endl;
+  }
+
   std::vector<int> pids;
 
   for(int t = 0; t < actual_n_threads; ++t) {
-    TString cmd = Form("(root.exe -q -b \"${MUSE_WORK_DIR}/Mu2eEvtAna/scripts/functions.C(\\\"%s\\\", \\\"%s\\\", \\\"%s\\\", \\\"%s\\\", %i, %lli, %lli, %i, %i, \\\"%s\\\")\" >| log/out_%s_thread_%i.log 2>&1) & echo $!",
+    TString cmd = Form("(root.exe -q -b \"${MUSE_WORK_DIR}/Mu2eEvtAna/scripts/functions.C(\\\"%s\\\", \\\"%s\\\", \\\"%s\\\", \\\"%s\\\", %i, %lli, %lli, %i, %i, \\\"%s\\\", \\\"%s\\\")\" >| log/out_%s_thread_%i.log 2>&1) & echo $!",
                        ana_func.Data(), info.class_name_.Data(), info.libraries_.Data(), dataset.Data(), Mode, max_entries, first_entry, t,
-                       (int) use_xrootd_, presel_file.Data(), dataset.Data(), t);
+                       (int) use_xrootd_, presel_file.Data(), config_path.Data(), dataset.Data(), t);
     cout << "Submitting thread " << t << ": " << cmd << endl;
     TString pid_str = gSystem->GetFromPipe(cmd.Data());
     int pid = pid_str.Atoi();

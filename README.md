@@ -76,7 +76,130 @@ It stops with an error when an ntuple lacks the information a weight or veto nee
 ```
 Ana/Hist/<type>_<set>/<hist>   # type: evt, trk, cls, tcs, lns, crv, ...; set: selection index
 Ana/data/Norm                  # TTree with ngen, nntuple, nseen, naccept, nneg
+Ana/sets                       # JSON index of the configured selection sets (when a selection config is used)
 ```
+
+## Configurable selection sets
+
+`ConvAna` (`cnv_ana`) can book and fill extra histogram sets, with their control regions, from a JSON file instead of
+code. The sets use the same histogram types, fill functions, and output layout as the built-in ones, and the built-in
+sets are unchanged when no file is given.
+
+```bash
+# make_histograms(processes, dataset, mode, function, threads, max_entries, name_tag, presel_file, selections)
+root.exe -q -b 'Mu2eEvtAna/scripts/make_histograms.C(1, "my_files.txt", 1, "cnv_ana", 1, 1e5, "mytag", "", "Mu2eEvtAna/data/selections/run1a_mumem_example.json")'
+```
+
+From C++/ROOT call `ana->SetSelectionConfig(path)` before `Process()`; it returns `false` and prints the reason if the file
+is invalid. `data/selections/run1a_mumem_example.json` is a complete example. `scripts/list_selection_variables.C` prints
+the variables, and `test/compare_selection_sets.py` compares a configured set with a built-in one bin by bin.
+
+### File format
+
+```json
+{
+  "schema": "mu2eevtana.selections/1",
+  "cuts": {
+    "electron": {"var": "trk.charge", "max": 0},
+    "p_window": {"var": "trk.p", "gt": 90, "max": 110},
+    "t0_late":  {"var": "trk.t0", "gt": 540},
+    "t0_early": {"var": "trk.t0", "max": 540},
+    "crv_veto": {"var": "crv.dt", "quant": "none", "gt": 0, "max": 150}
+  },
+  "sets": [
+    {"id": 9175, "name": "sr", "cuts": ["electron", "p_window", "t0_late", "crv_veto"],
+     "hists": ["evt", "trk", "crv", "sys"],
+     "regions": [
+       {"id": 9176, "name": "sr_crv_cr",  "invert": ["crv_veto"]},
+       {"id": 9177, "name": "sr_time_cr", "replace": {"t0_late": "t0_early"}}
+     ]}
+  ]
+}
+```
+
+- **`cuts`** are named, reusable cuts. A cut is a predicate on one variable, or a combination of cuts.
+  - Predicate keys (all given keys must hold): `min` (x >= min), `max` (x < max), `gt` (x > value), `le` (x <= value),
+    `eq`, `ne`, `in` (list of values), `outside` (`[lo, hi]`, true when x is not in [lo, hi)), `abs` (`true`: test |x|).
+    `min`/`max` make the half-open range [min, max). Values that are not finite never pass.
+  - Combinators: `{"all": [...]}`, `{"any": [...]}`, `{"not": cut}`. Items are cut names or inline cut objects.
+  - A variable with several values per candidate (`crv.dt`) needs `"quant": "any"`, `"all"` or `"none"`: the cut
+    passes if any / every / no value satisfies the predicate.
+- **`sets`** each have an integer `id`, a unique `name`, the list of `cuts` that must all pass, and the histogram types
+  to book in `hists` (`evt`, `trk`, `crv`, `sys`, `trs`; default `evt`, `trk`). The set is filled for each
+  candidate track that passes every cut, with the candidate rules of the built-in sets (a well-fit downstream electron
+  fit with a tracker-front segment; tracks of other origin are skipped in primary samples).
+- **`regions`** of a set are variants of its cut list, each with its own explicit `id` and `name`, applied in this
+  order: `replace` (`{cut name: cut}`), `invert` (negate the named cuts), `drop` (remove cuts), `add` (cuts to append).
+  A region books the parent's histogram types unless it lists `hists`. Region ids are not tied to the offsets of the
+  built-in control regions (`+1000` CRV, `+2000` time, `+4000` charge); the example reproduces them as `9000 + offset + set`.
+- **Ids** must be in [0, `kMaxHists`) = [0, 10000) and unique within the file, and must not be an id the analyzer
+  books itself (the job stops with an error). All errors name the set, cut and line.
+
+Unknown keys, variables and cut names are errors, not warnings. There is no free-form expression: new quantities are
+added to the variable registry (`src/SelectionVariables.cc`).
+
+### Variables
+
+Names are `trk.*` (the candidate track), `crv.*`, `evt.*` (the event, the sample, and the trigger), and `mc.*`
+(simulation truth). `Mu2eEvtAna::SelectionConfig::PrintVariables()` prints the same list.
+
+| Name | Units | Meaning |
+|---|---|---|
+| `trk.p` | MeV/c | momentum at the tracker front |
+| `trk.pt` | MeV/c | transverse momentum at the tracker front |
+| `trk.pz` | MeV/c | longitudinal momentum at the tracker front |
+| `trk.t0` | ns | track time at the tracker front |
+| `trk.t0err` | ns | track time uncertainty at the tracker middle |
+| `trk.charge` |  | fit charge (+1 or -1) |
+| `trk.fit_pdg` |  | fit particle hypothesis PDG ID |
+| `trk.d0` | mm | transverse impact parameter at the tracker front |
+| `trk.rmax` | mm | maximum helix radius at the tracker front |
+| `trk.tdip` |  | tan(dip angle) at the tracker front |
+| `trk.cos_theta` |  | cos(polar angle) at the tracker front |
+| `trk.nactive` |  | number of active hits in the fit |
+| `trk.fitcon` |  | fit consistency (chi^2 probability) |
+| `trk.trkqual` |  | official track quality (EventNtuple) |
+| `trk.alt_trkqual` |  | locally evaluated track quality MVA |
+| `trk.pid` |  | official track + calorimeter PID score |
+| `trk.alt_pid` |  | locally evaluated track + calorimeter PID MVA |
+| `trk.trkpid` |  | official tracker-only PID score |
+| `trk.alt_trkpid` |  | locally evaluated tracker-only PID MVA |
+| `trk.cosmic_id` |  | locally evaluated cosmic-ID MVA |
+| `trk.cluster_e` | MeV | energy of the associated calorimeter cluster (0 if none) |
+| `trk.ep` |  | calorimeter cluster energy / track momentum |
+| `trk.tz_slope` |  | slope of the track time vs z |
+| `trk.st_boundary` |  | 1 if the track crosses the stopping target boundary, else 0 |
+| `trk.n_st_inter` |  | number of stopping-target foil intersections |
+| `trk.opa_inter` |  | 1 if the track intersects the OPA, else 0 |
+| `trk.tsda_inter` |  | 1 if the track intersects the TSDA, else 0 |
+| `trk.upstream_veto` |  | 1 if an upstream track makes this a reflection candidate (dt in [40,110] ns), else 0 |
+| `trk.multi_trk` |  | 1 if another downstream electron-like track is within 150 ns, else 0 |
+| `trk.crv_best_dt` | ns | track t0 minus the time of the best-matched CRV cluster (1e6 if none) |
+| `crv.dt` | ns | (one value per cluster) track t0 minus the time of each CRV coincidence cluster in the event (one value per cluster) |
+| `evt.apr` |  | 1 if the APR trigger fired, else 0 |
+| `evt.cpr` |  | 1 if the CPR trigger fired, else 0 |
+| `evt.trigger` |  | 1 if the APR or CPR trigger fired, else 0 |
+| `evt.is_offspill` |  | 1 for an off-spill sample (no upper t0 edge applies), else 0 |
+| `evt.is_dio_like` |  | 1 for DIO, flat e- and mock-data ensemble samples, else 0 |
+| `evt.ntracks` |  | number of tracks in the event |
+| `evt.ngood_tracks` |  | number of well-fit tracks |
+| `evt.nde_tracks` |  | number of downstream electron tracks |
+| `evt.ncalo_clusters` |  | number of calorimeter clusters |
+| `evt.ncrv_clusters` |  | number of CRV coincidence clusters |
+| `evt.inst_lumi` |  | instantaneous luminosity (POT per pulse) |
+| `mc.pdg` |  | PDG ID of the main MC particle of the track |
+| `mc.p` | MeV/c | true momentum at the tracker front |
+| `mc.t0` | ns | true time at the tracker front |
+| `mc.delta_p` | MeV/c | reconstructed minus true momentum at the front |
+
+Flags (`trk.st_boundary`, `evt.trigger`, ...) are 1 or 0, so test them with `"eq": 1` or `"eq": 0`.
+Comparisons are made in double precision on the track's float values.
+
+### Output
+
+- Histograms are in `Ana/Hist/<type>_<id>/...`, as for the built-in sets.
+- `Ana/sets` is a `TNamed` whose title is a JSON index of the configured sets: id, name, parent set, how a region
+  differs from it, histogram types, and the cuts. `Ana/selection_config` holds the configuration file text.
 
 ## Plotting
 
