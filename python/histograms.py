@@ -132,7 +132,7 @@ def _accumulate(counts, values, nbins, lo, hi, weight):
     arr = arr[np.isfinite(arr)]
     if arr.size == 0:
         return
-    idx = ((arr - lo) / (hi - lo) * nbins).astype(np.int64)
+    idx = (nbins * (arr - lo) / (hi - lo)).astype(np.int64)    # ROOT's operation order: exact at bin edges
     idx = idx[(idx >= 0) & (idx < nbins)]        # drop under/overflow, as the plots do
     if idx.size:
         np.add.at(counts, idx, weight)
@@ -141,10 +141,12 @@ def _accumulate(counts, values, nbins, lo, hi, weight):
 class Books:
     """All selection sets' books, keyed by set ID -- the parallel of Mu2eEvtAna's arrays."""
 
-    __slots__ = ("books",)
+    __slots__ = ("books", "types")
 
-    def __init__(self, set_ids):
+    def __init__(self, set_ids, types=None):
+        """``types`` maps a set ID to the histogram types to write (default: evt and trk)."""
         self.books = {set_id: Book(set_id) for set_id in set_ids}
+        self.types = dict(types or {})
 
     def __getitem__(self, set_id: int) -> Book:
         return self.books[set_id]
@@ -159,9 +161,10 @@ class Books:
                 self.books[set_id] += book
             else:
                 self.books[set_id] = book
+        self.types.update(other.types)
         return self
 
-    def write(self, path: str, norm: "Norm" = None, dir_name: str = "Ana") -> None:
+    def write(self, path: str, norm: "Norm" = None, dir_name: str = "Ana", config=None) -> None:
         """Write the books and the normalization tree in Mu2eEvtAna's layout.
 
         ``Ana/Hist/trk_<id>``, ``Ana/Hist/evt_<id>`` and ``Ana/data/Norm``, matching
@@ -178,13 +181,31 @@ class Books:
 
         for set_id in sorted(self.books):
             book = self.books[set_id]
-            _write_dir(hist_dir, f"trk_{set_id}", TRACK_HISTS, book.track)
-            _write_dir(hist_dir, f"evt_{set_id}", EVENT_HISTS, book.event)
+            types = self.types.get(set_id, ("evt", "trk"))
+            if "trk" in types:
+                _write_dir(hist_dir, f"trk_{set_id}", TRACK_HISTS, book.track)
+            if "evt" in types:
+                _write_dir(hist_dir, f"evt_{set_id}", EVENT_HISTS, book.event)
 
+        if config is not None:      # which ids the configured sets are, and where they came from
+            top.cd()
+            ROOT.TNamed("sets", config.index_json()).Write()
+            ROOT.TNamed("selection_config", config.text).Write()
         data_dir.cd()
         _write_norm(norm or Norm())
         out.Write()
         out.Close()
+
+
+def add_config_records(path: str, config, dir_name: str = "Ana") -> None:
+    """Add the ``sets`` / ``selection_config`` records to a file merged without them."""
+    import ROOT
+
+    out = ROOT.TFile(path, "UPDATE")
+    out.Get(dir_name).cd()
+    ROOT.TNamed("sets", config.index_json()).Write()
+    ROOT.TNamed("selection_config", config.text).Write()
+    out.Close()
 
 
 def _write_norm(norm: "Norm") -> None:

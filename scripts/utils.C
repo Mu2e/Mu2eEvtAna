@@ -4,6 +4,10 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
+#include <map>
+#include <vector>
+#include "TFile.h"
+#include "TKey.h"
 
 /**
  * Get the input file list path for a given dataset
@@ -168,12 +172,38 @@ void WaitJobs() {
 }
 
 /**
+ * hadd cannot merge TNamed records (the selection config, its set index, the preselection), so it writes one
+ * copy per input as successive cycles. They are identical across the inputs, so keep only the newest cycle.
+ */
+void KeepLatestRecords(TString file_name, const char* dir_name = "Ana") {
+  TFile* file = TFile::Open(file_name, "UPDATE");
+  if(!file || file->IsZombie()) return;
+  TDirectory* dir = file->GetDirectory(dir_name);
+  if(dir) {
+    std::map<std::string, short> newest;
+    std::vector<std::pair<std::string, short>> records;
+    for(auto* obj : *dir->GetListOfKeys()) {
+      auto* key = (TKey*) obj;
+      if(TString(key->GetClassName()) != "TNamed") continue;
+      records.emplace_back(key->GetName(), key->GetCycle());
+      newest[key->GetName()] = std::max(newest[key->GetName()], key->GetCycle());
+    }
+    for(const auto& rec : records) {
+      if(rec.second != newest[rec.first]) dir->Delete(Form("%s;%i", rec.first.c_str(), (int) rec.second));
+    }
+  }
+  file->Close();
+}
+
+/**
  * Merge output files using hadd
  */
 int MergeOutputFiles(TString output_file, TString merge_list_file) {
   TString cmd = Form("bash ${MUSE_WORK_DIR}/Mu2eEvtAna/scripts/merge_hist_files.sh %s %s -f -c",
                      output_file.Data(), merge_list_file.Data());
-  return gSystem->Exec(cmd.Data());
+  const int status = gSystem->Exec(cmd.Data());
+  if(status == 0) KeepLatestRecords(output_file);
+  return status;
 }
 
 #endif

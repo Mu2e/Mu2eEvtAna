@@ -96,6 +96,7 @@ void ConfigureBeamWeight(Mu2eEvtAna::Mu2eEvtAna* ana, TString ana_name, int Mode
 
 // Configure and run an analyzer on an input file list
 int RunAnalyzer(Mu2eEvtAna::Mu2eEvtAna* ana, TString input, TString ana_name, Long64_t max_entries, Long64_t first_entry, int Mode) {
+  ana->use_xrootd_ = use_xrootd_; // before AddFile, which reads it when expanding file lists
   ana->AddFile(input, max_entries, first_entry);
   ana->SetName(ana_name);
   ConfigureBeamWeight(ana, ana_name, Mode);

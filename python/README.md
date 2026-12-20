@@ -22,7 +22,7 @@ plotting macros read it unchanged — `make_plots.C` builds
 ```bash
 source /cvmfs/mu2e.opensciencegrid.org/setupmu2e-art.sh
 pyenv rootana 2.5.0
-export PYTHONPATH=/exp/mu2e/app/users/mmackenz/main/pyevtana:$PYTHONPATH
+export PYTHONPATH=<pyevtana checkout>:$PYTHONPATH
 ```
 
 ## Use
@@ -36,12 +36,13 @@ python3 make_histograms.py cele1b1s5r0100 --jobs 10 --split-files  # per-worker 
 
 Output goes to `Mu2eEvtAna/hist/<key>.hist.root` unless `--output` says otherwise.
 
-## The four pieces
+## The pieces
 
 | file | what it holds |
 |---|---|
 | `datasets.py` | dataset key -> full name, mirroring `scripts/datasets.C`; the file list is `file_lists/<full_name>.files` |
 | `selections.py` | selection sets keyed by set ID, and the per-track quantities they need |
+| `selection_config.py` | parser and validator for JSON selection sets (`mu2eevtana.selections/1`) and the variable table; no ROOT needed |
 | `histograms.py` | the histogram books, one per set ID, plus the `Norm` tree |
 | `make_histograms.py` | the driver: resolve a dataset, run N workers, merge, write, print the cut flow |
 
@@ -57,6 +58,15 @@ Keyed by the set ID that names the output directory, as `Mu2eEvtAna::BookHistogr
   more, for looking at the spectrum before the ID cuts bite.
 
 Adding a set is one entry in `SELECTIONS`; its histograms and directories follow.
+
+Sets can also come from a JSON file, the same one the C++ `ConvAna` reads (see the top-level
+README, "Configurable selection sets"): `--selections config.json` adds them, with their control
+regions, to the built-in sets. `selection_config.py` validates the file and builds the set
+definitions, and `selections.build_selection_sets` maps each variable name to an accessor on
+`Track` / `Event` (`PY_VARIABLES`). Variables without an accessor raise `UnsupportedVariableError`;
+the table in `selection_config.VARIABLES` marks which those are. `--offspill` and `--dio-like`
+set the sample flags `evt.is_offspill` and `evt.is_dio_like`. Only `evt` and `trk` histograms are
+booked. `make_histograms.py` also accepts a `.root` file or a file list in place of a dataset key.
 
 ### Histograms
 
