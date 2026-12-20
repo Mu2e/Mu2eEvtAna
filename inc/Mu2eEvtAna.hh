@@ -86,6 +86,12 @@ namespace Mu2eEvtAna {
     int  AddFile(TString file_name, Long64_t max_entries = -1, Long64_t first_entry = 0);
     void SetInput(TChain* tree) { ntuple_ = tree; }
     void SetName(TString name) { name_ = name; }
+    // Load JSON selection sets (see SelectionConfig); returns false (after printing why) if the file is invalid or the
+    // analyzer doesn't support configured selections. Call before Process().
+    virtual bool SetSelectionConfig(const char* path) {
+      printf("Mu2eEvtAna::%s: This analyzer does not support configured selection sets (%s)\n", __func__, path);
+      return false;
+    }
 
     virtual bool ProcessEvent();
     virtual void InitializeEvent();

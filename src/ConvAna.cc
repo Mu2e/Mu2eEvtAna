@@ -158,6 +158,54 @@ namespace Mu2eEvtAna {
       if(fill_trees_ && hist_sets[index]->_trs) trs_hists_[i] = new Tree_t;
       // FIXME: Add missing histogram types
     }
+
+    if(use_selection_config_) BookConfiguredSets();
+  }
+
+  //------------------------------------------------------------------------------------
+  // Load the JSON selection sets
+  bool ConvAna::SetSelectionConfig(const char* path) {
+    std::string error;
+    if(!selection_config_.Load(path, error, kMaxHists)) {
+      printf("[ConvAna::%s] ERROR: %s\n", __func__, error.c_str());
+      use_selection_config_ = false;
+      return false;
+    }
+    use_selection_config_ = true;
+    printf("[ConvAna::%s] Loaded %lu configured selection sets/regions from %s\n", __func__, selection_config_.Sets().size(), path);
+    return true;
+  }
+
+  //------------------------------------------------------------------------------------
+  // Book the configured sets and regions, after the hard-coded ones (their ids must not collide)
+  void ConvAna::BookConfiguredSets() {
+    for(const auto& set : selection_config_.Sets()) {
+      const int id = set.id;
+      if(id < 0 || id >= kMaxHists || evt_hists_[id] || trk_hists_[id] || crv_hists_[id] || sys_hists_[id] || trs_hists_[id]) {
+        printf("[ConvAna::%s] ERROR: Selection config %s: id %i of \"%s\" collides with a hard-coded set that is booked (or is out of range)\n",
+               __func__, selection_config_.Source().c_str(), id, set.name.c_str());
+        fflush(stdout);
+        std::exit(2); // the output would not be what was asked for
+      }
+      for(const auto& type : set.hists) {
+        if     (type == "evt") evt_hists_[id] = new EventHist_t;
+        else if(type == "trk") trk_hists_[id] = new TrackHist_t;
+        else if(type == "crv") crv_hists_[id] = new CRVHist_t;
+        else if(type == "sys") sys_hists_[id] = new SysHist_t;
+        else if(type == "trs") { if(fill_trees_) trs_hists_[id] = new Tree_t; }
+      }
+    }
+  }
+
+  //------------------------------------------------------------------------------------
+  // Fill the configured sets that the current candidate track passes
+  void ConvAna::FillConfiguredSets() {
+    SelectionContext ctx;
+    ctx.ana = this;
+    ctx.trk = track_;
+    for(const auto& set : selection_config_.Sets()) {
+      if(set.Passes(ctx)) FillAllHistograms(set.id);
+    }
   }
 
   //------------------------------------------------------------------------------------
@@ -182,6 +230,12 @@ namespace Mu2eEvtAna {
   // Initialize the histogram sets
   void ConvAna::BookHistograms(TDirectory* dir) {
     Mu2eEvtAna::BookHistograms(dir);
+    if(use_selection_config_ && top_dir_) { // record which ids the configured sets are, and the config they came from
+      top_dir_->cd();
+      TNamed("sets", selection_config_.IndexJSON().c_str()).Write();
+      TNamed("selection_config", selection_config_.Text().c_str()).Write();
+      dir->cd();
+    }
     for(int ihist = 0; ihist < kMaxHists; ++ihist) {
       if(sys_hists_[ihist]) {
         const char* folder = Form("sys_%i", ihist);
@@ -905,6 +959,9 @@ namespace Mu2eEvtAna {
         if(!multi_trk)     Run1AID.SetBit(kMultiTrk);
         if(!upstream_veto) Run1AID.SetBit(kUpstream);
         SetCutFlow(Run1AID, run1a_cut_flow_, true, &nm1_run1a_);
+
+        // Selection sets and regions defined in a JSON config
+        if(use_selection_config_) FillConfiguredSets();
 
         // Offset to control regions
         int neg_set_offset(0), pos_set_offset(0);
