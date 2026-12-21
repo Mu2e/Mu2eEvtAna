@@ -34,10 +34,10 @@ class Client:
         assert reply["id"] == self.n, reply
         return reply
 
-    def call(self, name, **args):
-        r = self.request("tools/call", {"name": name, "arguments": args})
+    def call(self, tool_name, **args):
+        r = self.request("tools/call", {"name": tool_name, "arguments": args})
         if "error" in r:
-            raise SystemExit(f"{name}: protocol error {r['error']}")
+            raise SystemExit(f"{tool_name}: protocol error {r['error']}")
         return r["result"]["structuredContent"], r["result"]["isError"]
 
     def close(self):

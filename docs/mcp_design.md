@@ -1,7 +1,6 @@
 # Mu2eEvtAna MCP server: design note
 
-*Status: design, 2026-12-21. Part of the statana chain (see PLAN.md). Written so it can be copied into the Mu2eEvtAna
-repo as `docs/mcp_design.md`: no personal paths below, `<...>` are placeholders.*
+*Status: design (2026-12-21); implemented as described in [mcp.md](mcp.md), which is the user documentation.*
 
 ## 1. Purpose and scope
 
@@ -158,11 +157,26 @@ process group is gone is marked `failed` with the log tail).
 
 ## 8. Work split for implementation (Sonnet agents)
 
-| Item | Scope | Branch / tree |
-|---|---|---|
-| **A** relocatable macros | remove `${MUSE_WORK_DIR}`/cwd-relative assumptions in `scripts/*.C` and `file_lists`/`datasets.C` access; outputs only to cwd/given paths; parity test (set-75 histograms identical on a short run) and README update | Mu2eEvtAna clone, branch `evtana-relocatable` |
-| **B** server core | `protocol.py`, `config.py`, `launcher.py`, `jobs.py`, `tools.py` (interactive tools), `helpers/inspect_file.C`, `bin/mu2eevtana-mcp`, unit tests with a stub launcher and a stdio protocol test; one real smoke job on a short MDC2025au ntuple list | git worktree of Mu2eEvtAna, branch `evtana-mcp` |
-| **C** kit + docs | `kit.py` (submit/status/results/check/describe/cancel), contract-rule tests (handle equals name, declared metrics), `docs/mcp.md`, README section, `.mcp.json`/`kits.toml` snippets; runs after B | same branch as B |
+| Item | Scope |
+|---|---|
+| **A** relocatable macros | remove `${MUSE_WORK_DIR}`/cwd-relative assumptions in `scripts/*.C` and `file_lists`/`datasets.C` access; outputs only to cwd/given paths; parity test (set-75 histograms identical on a short run) and README update |
+| **B** server core | `protocol.py`, `config.py`, `launcher.py`, `jobs.py`, `tools.py` (interactive tools), `helpers/inspect_file.C`, `bin/mu2eevtana-mcp`, unit tests with a stub launcher and a stdio protocol test; one real smoke job on a short MDC2025au ntuple list |
+| **C** kit + docs | `kit.py` (submit/status/results/check/describe/cancel), contract-rule tests (handle equals name, declared metrics), `docs/mcp.md`, README section, `.mcp.json`/`kits.toml` snippets; runs after B |
 
 A and B are independent (B's smoke test uses the work-area layout that works today). Merging is the user's call; nothing is
 pushed.
+
+## 9. As implemented: differences from the design above
+
+- `bin/mu2eevtana-mcp` is a small Python script (not shell); it disables bytecode writing so a read-only install stays untouched.
+- Extra variable `MU2EEVTANA_PACKAGE_DIR`: the Mu2eEvtAna directory whose `scripts/` jobs run (default: the package the server
+  lives in). Needed while the macros are not yet relocatable, and for testing one package's server against another's macros.
+- `validate_selections` returns an invalid file as a normal result (`valid: false`, `problems[]`), since the tool worked; other
+  failures are `isError` results.
+- `submit` adds `livetime_required` (cosmic samples: `norm_ok` also needs `live_ok`); the server cannot tell a cosmic sample by itself
+  and does not guess. `name_tag` defaults to the sanitized handle. Unknown params are refused. `ngen` and `nproc` are returned as
+  metrics only when their Norm flag is 1; the declared metrics are `nseen`, `naccept`, `norm_ok`.
+- `status.progress` is always `null` (the analyzers print no machine-readable progress).
+- `results` runs `inspect_histograms` lazily (cached next to the job state) rather than at job end.
+- `make_file_list` needs only `muse setup ops` (a metacat client), not the analysis work area or musing.
+- A finished job is also `failed` when its log shows a hard error although `root.exe` exited 0 (ROOT macros usually do).
