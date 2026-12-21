@@ -110,7 +110,7 @@ def register(server, ctx):
         elif summ["flags"].get("ngen_ok") is None:
             notes.append("the Norm tree has no ngen_ok/proc_ok flags (an ntuple without the subrun tree?): norm_ok = 0")
         if plan["max_entries"] > 0:
-            notes.append(f"only max_entries={plan['max_entries']} entries were processed: Norm counts cover the whole files "
+            notes.append(f"max_entries={plan['max_entries']}: if it stopped before the end of the input, the Norm counts still cover the whole files "
                          "read, scale ngen and livetime by nseen/nproc before using them")
         base = plan["out_dir"]
         refs = [file_ref(p, base) for p in outs]
