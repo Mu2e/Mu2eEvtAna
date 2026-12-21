@@ -120,6 +120,24 @@ class ProtocolTest(unittest.TestCase):
             after.update(os.path.join(d, f) for f in files)
         self.assertEqual(after - before, set())
 
+    def test_submit_in_one_server_status_in_the_next(self):
+        """Job state is on disk: a second server process sees the job the first one started."""
+        import time
+        out = os.path.join(self.stub.out_root, "stdio_job")
+        lst = os.path.join(self.stub.dir, "l.files")
+        open(lst, "w").write("/data/a.root\n")
+        call = lambda i, name, args: rpc("tools/call", i, {"name": name, "arguments": args})
+        replies, _, _ = talk([call(1, "submit", {"name": "s.1", "params": {"out_dir": out, "file_list": lst}})], self.env)
+        self.assertEqual(replies[0]["result"]["structuredContent"], {"handle": "s.1"})
+        state = None
+        for _ in range(50):
+            replies, _, _ = talk([call(1, "status", {"handle": "s.1"})], self.env)
+            state = replies[0]["result"]["structuredContent"]["state"]
+            if state != "working":
+                break
+            time.sleep(0.2)
+        self.assertEqual(state, "completed")
+
     def test_cli_flags(self):
         out = subprocess.run([sys.executable, BIN, "--check"], capture_output=True, text=True, env=self.env, timeout=30)
         self.assertEqual(json.loads(out.stdout)["mode"], "work_area")

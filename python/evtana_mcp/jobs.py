@@ -196,6 +196,18 @@ class JobManager:
         self._lock = threading.Lock()
         self._procs = {}
         self._launchers = set()
+        self._unstarted = set()       # handles whose process has not been started yet (queued or being prepared)
+
+    def settle(self, timeout=15.0):
+        """Wait (bounded) until every queued job has started its process; used when the server's input ends, so a job
+        submitted just before a clean exit is not left in the queue. Running jobs are not waited for."""
+        end = time.time() + timeout
+        while time.time() < end:
+            with self._lock:
+                if not self._unstarted:
+                    return True
+            time.sleep(0.05)
+        return False
 
     # paths
     def job_dir(self, handle):
@@ -240,6 +252,7 @@ class JobManager:
             if handle in self._launchers:
                 return
             self._launchers.add(handle)
+            self._unstarted.add(handle)
         threading.Thread(target=self._launch, args=(handle,), daemon=True, name=f"evtana-{handle}").start()
 
     def prepare(self, job):
@@ -284,6 +297,8 @@ class JobManager:
                 job = self.load(handle)
                 job.update(pid=proc.pid, started_at=time.time(), deadline=time.time() + job["timeout_s"])
                 self.save(job)
+                with self._lock:
+                    self._unstarted.discard(handle)        # only now: pid and deadline are on disk
                 try:
                     proc.wait(timeout=job["timeout_s"])
                 except Exception:
@@ -302,6 +317,7 @@ class JobManager:
         finally:
             with self._lock:
                 self._launchers.discard(handle)
+                self._unstarted.discard(handle)
                 self._procs.pop(handle, None)
 
     def _fail(self, handle, message):

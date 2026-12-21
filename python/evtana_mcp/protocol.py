@@ -74,6 +74,7 @@ class Server:
     def __init__(self, name, version, instructions=None):
         self.name, self.version, self.instructions = name, version, instructions
         self.tools = {}
+        self.close_hooks = []         # called after the input ended and all requests were answered
         self._write_lock = threading.Lock()
 
     def add_tool(self, name, description, schema, func):
@@ -190,6 +191,8 @@ class Server:
             threads = [x for x in threads if x.is_alive()] + [t]
         for t in threads:
             t.join()
+        for hook in self.close_hooks:
+            hook()
 
 
 class _ProtocolError(Exception):

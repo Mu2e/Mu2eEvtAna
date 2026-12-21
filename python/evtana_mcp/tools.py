@@ -269,6 +269,7 @@ def make_server(cfg=None):
     ctx = Context(cfg)
     server = Server("mu2eevtana-mcp", __version__, INSTRUCTIONS)
     server.context = ctx
+    server.close_hooks.append(ctx.jobs.settle)
     sel = {"type": ["string", "object"], "description": "path of a JSON selection file, or an inline selection object"}
     server.add_tool("environment", "Which muse environment is configured, package root and version, core budget and state "
                     "directory. check_root=true also runs `root.exe --version` in the job environment.",
