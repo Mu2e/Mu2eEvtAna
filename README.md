@@ -269,6 +269,15 @@ model.write("output/my_search")        # then run Combine there, e.g. the comman
 `python/` produces the same histogram files from EventNtuples with
 [`pyevtana`](https://github.com/michaelmackenzie/pyevtana); see [python/README.md](python/README.md).
 
+## MCP server (agents and Mu2eBO workflows)
+
+`bin/mu2eevtana-mcp` is a stdio [MCP](https://modelcontextprotocol.io) server for the histogramming stage: validate
+selection sets, list variables, build file lists, run a histogram job asynchronously, and inspect the output file (sets and
+`Norm` flags). It needs only the Python standard library (>= 3.9), runs jobs in a clean muse environment, writes nothing under
+the package directory, and also serves Mu2eBO's evaluator contract (`submit`, `status`, `results`, `check`, `describe`,
+`cancel`). Setup for a work area or a musing, `.mcp.json` and `kits.toml` snippets, and the tool reference:
+[docs/mcp.md](docs/mcp.md); design: [docs/mcp_design.md](docs/mcp_design.md).
+
 ## Layout
 
 | Directory | Contents |
@@ -281,6 +290,7 @@ model.write("output/my_search")        # then run Combine there, e.g. the comman
 | `plotter/` | Plotting tool and examples |
 | `python/` | Python histogramming |
 | `combine/` | Combine model building (`mu2ecombine`) |
+| `bin/`, `python/evtana_mcp/`, `docs/` | MCP server, its code, and its documentation |
 
 ## Normalization counts from the subrun tree
 
