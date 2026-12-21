@@ -11,7 +11,7 @@
 
 namespace Mu2eEvtAna {
   enum {
-    kMaxTracks = 500, kMaxCaloClusters = 500, kMaxCRVClusters = 100, kMaxSimps = 1000,
+    kMaxTracks = 500, kMaxCaloClusters = 500, kMaxCRVClusters = 100, kMaxSimps = 10000, // split cosmic samples (FamilySplitSource) copy every SimParticle into each event
     kMaxHists = 10000, kMaxObservables = 10, kMaxSystematics = 100, kMaxCRVMatches = 30
   };
 

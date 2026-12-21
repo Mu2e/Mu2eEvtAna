@@ -142,15 +142,8 @@ namespace Mu2eEvtAna {
     bool     primary_veto_     = false;
     Long64_t n_prirel_checked_ = 0    ; // primary calomcsim entries whose prirel was checked
 
-    // evtwt branch buffer, laid out as EventNtuple's EventWeightInfo (the count, then one float per EventWeight module)
-    struct EvtWt_t {
-      static const int kMaxWeights = 50;
-      Int_t   nwts = 0;
-      Float_t weights[kMaxWeights] = {};
-    };
-    static constexpr const char* kEvtWtBranch   = "evtwt.";
+    // evtwt branch buffer (evtwt_) and its leaf lookup are in Mu2eEvtAna
     static constexpr const char* kRPCWeightLeaf = "generate"; // RPCGun module label
-    EvtWt_t evtwt_          ;
     bool    rpc_weight_ = false  ;
     TTree*  wt_tree_    = nullptr; // input tree wt_index_ was found for
     int     wt_index_   = -1     ; // index of kRPCWeightLeaf in evtwt_.weights

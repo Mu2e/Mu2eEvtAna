@@ -47,7 +47,7 @@ namespace Mu2eEvtAna {
     float tz_slope_unc_;
 
     // Object associations
-    float min_multi_trk_dt_;
+    float min_multitrk_dt_;
     float min_upstream_dt_;
     float min_crv_stub_dt_; // uses the time of flight
     float min_crv_stub_raw_dt_; // uses CRV stub time
@@ -590,7 +590,7 @@ namespace Mu2eEvtAna {
       cosmic_id_           = -1000.f;
       tz_slope_            = 0.f;
       tz_slope_unc_        = -1.f;
-      min_multi_trk_dt_    = -10000.f;
+      min_multitrk_dt_     = -10000.f;
       min_upstream_dt_     = -10000.f;
       min_crv_stub_dt_     = -10000.f;
       min_crv_stub_raw_dt_ = -10000.f;

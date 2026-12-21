@@ -15,7 +15,7 @@ namespace DATA {
   vector<Dataset_t> datasets() {
     vector<Dataset_t> datasets;
 
-    const bool ele = false; // datasets for electron analysis
+    const bool ele = true ; // datasets for electron analysis
     const bool pos = true ; // datasets for positron analysis
 
     //---------------------------------------
@@ -71,7 +71,15 @@ namespace DATA {
     datasets.emplace_back(pos  ,  "cpos1b1s5r0103", "nts.mu2e.CePLeadingLogMix1BB.MDC2025bi_best_v2_0.root"              );
     datasets.emplace_back(true ,  "cry4ab1s5r0103", "nts.mu2e.CosmicSignalMix1BB.MDC2025bi_best_v2_0.root"               );
     datasets.emplace_back(false,  "cry4ab0s5r0103", "nts.mu2e.CosmicSignalOnSpill.MDC2025bi_best_v2_0-001.root"          );
-    datasets.emplace_back(false,  "cry4abns5r0103", "nts.mu2e.CosmicSignalOffSpill-LH.MDC2025bi_best_v1_1.root"          );
+    datasets.emplace_back(false,  "cry4abns5r0103", "nts.mu2e.CosmicSignalOffSpill-LH.MDC2025bi_best_v2_0.root"          );
+    // Cosmic split samples without proton absorbers (MDC2025bk, no IPA/OPA): normalize each by its own livetime and sum the rates
+    datasets.emplace_back(false,  "csptab0s5r0103", "nts.mu2e.CosmicSplitSignalTargetR500Z8309NoPAOnSpill.MDC2025bk_best_v2_0-v02_05_00.root");
+    datasets.emplace_back(false,  "cspoab0s5r0103", "nts.mu2e.CosmicSplitSignalOutsideR500Z8309NoPAOnSpill.MDC2025bk_best_v2_0-v02_05_00.root");
+    datasets.emplace_back(false,  "cspdab0s5r0103", "nts.mu2e.CosmicSplitSignalMuDIFNoPAOnSpill.MDC2025bk_best_v2_0-v02_05_00.root"         );
+    // Cosmic split samples with the proton absorbers (MDC2025bj): same production as MDC2025bk with the nominal geometry
+    datasets.emplace_back(false,  "csjtab0s5r0103", "nts.mu2e.CosmicSplitSignalTargetR500OnSpill.MDC2025bj_best_v2_0-v02_05_00.root"         );
+    datasets.emplace_back(false,  "csjoab0s5r0103", "nts.mu2e.CosmicSplitSignalOutsideR500OnSpill.MDC2025bj_best_v2_0-v02_05_00.root"        );
+    datasets.emplace_back(false,  "csjdab0s5r0103", "nts.mu2e.CosmicSplitSignalMuDIFOnSpill.MDC2025bj_best_v2_0-v02_05_00.root"              );
     datasets.emplace_back(ele  ,  "dio00b1s5r0103", "nts.mu2e.DIOtail95Mix1BB.MDC2025bi_best_v2_0.root"                  );
     datasets.emplace_back(true ,  "rmce0b1s5r0103", "nts.mu2e.RMCPhaseSpace0NExternalMix1BB.MDC2025bi_best_v2_0.root"    );
     datasets.emplace_back(pos  ,  "rmce1b1s5r0103", "nts.mu2e.RMCPhaseSpace1NExternalMix1BB.MDC2025bi_best_v2_0.root"    );

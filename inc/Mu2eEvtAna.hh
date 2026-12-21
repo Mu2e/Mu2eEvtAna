@@ -281,6 +281,7 @@ namespace Mu2eEvtAna {
     Track_t* dmu_tracks_ [kMaxTracks]; //Downstream muons
     Track_t* umu_tracks_ [kMaxTracks]; //Upstream muons
     Trigger_t trigger_; //trigger information
+    std::string base_trigger_ = "TrkDe_75m70p_D0200";
 
     CRVCluster_t crv_clusters_[kMaxCRVClusters]; //CRV coincidence clusters
     CaloCluster_t calo_clusters_[kMaxCaloClusters]; //Calo clusters
@@ -308,6 +309,28 @@ namespace Mu2eEvtAna {
     bool            sub_ngen_ok_ = true;
     bool            sub_proc_ok_ = true;
     bool            sub_live_ok_ = true;
+
+    // The cosmic livetime is as stored in the ntuples: samples resampled before Offline v13_36_00 (e.g.
+    // dts.mu2e.CosmicSignal.MDC2025ap and its descendants) under-report it by a factor 1.2891, a correction
+    // applied by the user, not here.
+
+    // evtwt branch buffer, laid out as EventNtuple's EventWeightInfo (the count, then one float per EventWeight module).
+    // The leaf names follow the input's EventWeight module labels, so leaves are looked up by name in each input tree.
+    struct EvtWt_t {
+      static const int kMaxWeights = 50;
+      Int_t   nwts = 0;
+      Float_t weights[kMaxWeights] = {};
+    };
+    static constexpr const char* kEvtWtBranch = "evtwt.";
+    static int FindEvtWtLeaf(TTree* tree, const char* leaf); // index into evtwt_.weights, or -1
+    EvtWt_t evtwt_;
+
+    // FamilySplitSource weight (leaf "FamilySplit"): required for cosmic samples made with it, and can be negative.
+    // Applied to evt_.weight_ in InitEvent() when the input has it.
+    static constexpr const char* kFamilySplitLeaf = "FamilySplit";
+    bool   family_split_weight_ = false;
+    TTree* family_split_tree_   = nullptr; // input tree family_split_index_ was found for
+    int    family_split_index_  = -1;
 
     // Branches turned off/on by InitializeInput() before the rooutil::Event is constructed.
     // disabled_branches_ starts with the same set Mu2eEvtAna has always disabled by default;

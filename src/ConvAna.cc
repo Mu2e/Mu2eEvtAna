@@ -623,7 +623,7 @@ namespace Mu2eEvtAna {
   // Copy of a track ID for the N-1 tables, with the event-level trigger bit added
   CutID ConvAna::NMinusOneID(const CutID& ID) {
     CutID nm1_id = ID;
-    if(!trigger_.FiredAPR() && !trigger_.FiredCPR()) nm1_id.SetBit(kTrigger);
+    if(!trigger_.FiredAPR(base_trigger_) && !trigger_.FiredCPR(base_trigger_)) nm1_id.SetBit(kTrigger);
     return nm1_id;
   }
 
@@ -653,7 +653,7 @@ namespace Mu2eEvtAna {
     cut_flow.Increment("is_downstream");
     if(track_->Charge() > 0) return false;
     cut_flow.Increment("charge");
-    if(!trigger_.FiredAPR() && !trigger_.FiredCPR()) return false;
+    if(!trigger_.FiredAPR(base_trigger_) && !trigger_.FiredCPR(base_trigger_)) return false;
     cut_flow.Increment("trigger");
     if(ID.CheckBit(kUpstream)) return false;
     cut_flow.Increment("upstream_reflection");
@@ -715,7 +715,7 @@ namespace Mu2eEvtAna {
     const auto ID = track_->ID((eminus) ? 0 : 1);
     auto& cut_flow = (eminus) ? cut_flow_em_ : cut_flow_ep_;
     const int event_id = (
-                          2*(!trigger_.FiredAPR() && !trigger_.FiredCPR())
+                          2*(!trigger_.FiredAPR(base_trigger_) && !trigger_.FiredCPR(base_trigger_))
                           );
 
     // N-1 tracking: candidates passing the non-ID requirements of this selection
@@ -891,10 +891,7 @@ namespace Mu2eEvtAna {
     nm1_run1a_.ResetEvent();
 
     // Event-level requirements
-    constexpr bool use_d0_trigger = false;
-    const std::string base_trigger = (use_d0_trigger) ? "TrkDe_75m70p_D0200" : "TrkDe_75";
-    const bool triggered = trigger_.FiredAPR(base_trigger) || trigger_.FiredCPR(base_trigger);
-    // const bool triggered = trigger_.Fired("apr_" + base_trigger) || trigger_.Fired("cpr_" + base_trigger);
+    const bool triggered = trigger_.FiredAPR(base_trigger_) || trigger_.FiredCPR(base_trigger_);
     const int event_id = (
                           // 1*(evt_.nde_tracks_ != 1) +
                           2*(!triggered)
@@ -1027,7 +1024,7 @@ namespace Mu2eEvtAna {
         }
 
         // no cosmic ID optimized selection
-        const bool no_csm_opt_id = ((trigger_.FiredAPR() || trigger_.FiredCPR())
+        const bool no_csm_opt_id = (triggered
                                     && track_->Charge() < 0
                                     && track_->PFront() > 100. && track_->PFront() < 110.
                                     && track_->STBoundary()
@@ -1046,7 +1043,7 @@ namespace Mu2eEvtAna {
         }
 
         // Version for other EventNtuple users
-        const bool evt_opt_id = ((trigger_.FiredAPR() || trigger_.FiredCPR())
+        const bool evt_opt_id = (triggered
                                  && track_->Charge() < 0
                                  && track_->PFront() > 100. && track_->PFront() < 110.
                                  && track_->STBoundary()
@@ -1070,7 +1067,7 @@ namespace Mu2eEvtAna {
         bool prv_opt_id = true;
         bool charge_cut = track_->Charge() < 0;
         if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("charge");
-        prv_opt_id &= (trigger_.FiredAPR() || trigger_.FiredCPR()); if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("trigger");
+        prv_opt_id &= (triggered); if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("trigger");
         prv_opt_id &= upstream_veto; if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("upstream_reflection");
         prv_opt_id &= multi_trk; if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("multi_trk");
         prv_opt_id &= track_->PID() > 0.54f && track_->ECluster() > 0.; if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("PID");
@@ -1148,7 +1145,7 @@ namespace Mu2eEvtAna {
 
         bool base_test_id = true; // As of 2026-10-08 from Natalie
         // base_test_id &= track_->Charge() < 0;
-        base_test_id &= (trigger_.FiredAPR() || trigger_.FiredCPR());
+        base_test_id &= triggered;
         base_test_id &= upstream_veto;
         base_test_id &= multi_trk;
         base_test_id &= track_->STBoundary();
@@ -1196,25 +1193,37 @@ namespace Mu2eEvtAna {
               FillAllHistograms(82 + cut_opt_offset);
             }
           }
+        }
 
-          { // Rank 14 from Natalie's test on 11-17-2026
-            bool test_id = true;
-            test_id &= track_->TrkQual() > 0.195;
-            test_id &= track_->PID() > 0.551563 && track_->ECluster() > 0.;
-            test_id &= track_->TErrMiddle() < 0.792089;
-            test_id &= track_->TanDipFront() > 0.622341 && track_->TanDipFront() < 0.842647;
-            test_id &= track_->D0Front() > -100.;
-            test_id &= track_->D0Front() <  94.28191;
-            test_id &= track_->NActive() >= 17;
-            test_id &= track_->PFront() > 100. && track_->PFront() < 110.;
-            test_id &= is_offspill_ || (track_->TFront() > 540. && track_->TFront() < 1650.);
-            if(test_id) {
-              int cut_opt_offset = 0;
-              if(Run1AID.CheckBit(kCRV))    cut_opt_offset += kCRVVetoOffset;
-              if(!is_offspill_ && track_->TFront() <= 540.f) cut_opt_offset += kTimeCutOffset;
-              if(track_->Charge() > 0)      cut_opt_offset += kChargeOffset;
-              FillAllHistograms(83 + cut_opt_offset);
-            }
+        { // Optimization set c1 (12-14-2026)
+          // (trig_apr_TrkDe_75m70p_D0200 || trig_cpr_TrkDe_75m70p_D0200) && trk_opa == 0 && trk_ntsda == 0 && trk_t0 > 500. && trk_cos > 0.50251234 && trk_cos < 0.67082778 && trk_t0 > 537.83273 && trk_t0 < 1626.2097 && trk_rmax > 400 && trk_rmax < 628.83881 && (trk_cluster <= 0. || (trk_ep > 0 && trk_ep < 1.2)) && trk_qual > 0.12703994 && (trk_cluster <= 0. || (trk_pid > 0.51202303)) && (trk_cluster > 0. || (trk_trkonlypid > 0.75822204)) && (trk_nst_down + trk_nst_up) > 0.5 && trk_d0 > -59.077881 && trk_d0 < 86.665375 && trk_t0err < 2 && trk_nactive > 14.5 && (trk_upstream_dt < -100 || trk_upstream_dt > 199.2435) && (trk_multitrk_dt < -198.69531 || trk_multitrk_dt > 198.58209)
+          bool test_id = true;
+          test_id &= triggered;
+          test_id &= track_->STBoundary();
+          test_id &= track_->NSTInter() > 0;
+          test_id &= track_->OPAInter() == 0;
+          test_id &= track_->TSDAInter() == 0;
+          test_id &= is_offspill_ || track_->TFront() > 475.; // well defined region of data
+          // test_id &= is_offspill_ || track_->TFront() > 540.; // This is applied in the control region line
+          test_id &= is_offspill_ || track_->TFront() < 1625.;
+          test_id &= track_->CosThetaFront() > 0.5 && track_->CosThetaFront() < 0.67;
+          test_id &= track_->RMaxFront() > 400. && track_->RMaxFront() < 630.;
+          test_id &= track_->ECluster() <= 0. || track_->EPFront() < 1.2;
+          test_id &= track_->TrkQual() > 0.127;
+          test_id &= track_->PID() > 0.512 || track_->ECluster() <= 0.;
+          test_id &= track_->TrkPID() > 0.758 || track_->ECluster() > 0.;
+          test_id &= track_->D0Front() > -59. && track_->D0Front() <  86.665;
+          test_id &= track_->TErrMiddle() < 2.;
+          test_id &= track_->NActive() >= 15;
+          test_id &= (track_->min_upstream_dt_ < -100. || track_->min_upstream_dt_ > 200.);
+          test_id &= (track_->min_multitrk_dt_ < -200. || track_->min_multitrk_dt_ > 200.);
+          test_id &= track_->PFront() > 100. && track_->PFront() < 110.;
+          if(test_id) {
+            int cut_opt_offset = 0;
+            if(Run1AID.CheckBit(kCRV))                     cut_opt_offset += kCRVVetoOffset;
+            if(!is_offspill_ && track_->TFront() <= 540.f) cut_opt_offset += kTimeCutOffset;
+            if(track_->Charge() > 0)                       cut_opt_offset += kChargeOffset;
+            FillAllHistograms(83 + cut_opt_offset);
           }
         }
 
@@ -1224,7 +1233,7 @@ namespace Mu2eEvtAna {
         // fixed: t0 <= 500 ns fills the time control region, so the lower t0 edges apply above 500 ns
         {
           bool base_test_id = true;
-          base_test_id &= (trigger_.FiredAPR() || trigger_.FiredCPR());
+          base_test_id &= triggered;
           base_test_id &= upstream_veto;
           base_test_id &= multi_trk;
           base_test_id &= track_->OPAInter() == 0;
@@ -1360,7 +1369,7 @@ namespace Mu2eEvtAna {
           bool test_id = track_->PFront() > 87.f && track_->PFront() < 97.f;
           test_id &= triggered;
           test_id &= is_offspill_ || track_->TFront() < 1650.f;
-          test_id &= track_->D0Front() >= -100.f && track_->D0Front() <= 80.f;
+          test_id &= track_->D0Front() >= -80.f && track_->D0Front() <= 100.f;
           test_id &= track_->RMaxFront() >= 400.f && track_->RMaxFront() <= 620.f;
           test_id &= track_->TanDipFront() >= 0.55f && track_->TanDipFront() <= 1.65f;
           test_id &= track_->NActive() >= 10;
@@ -1401,19 +1410,15 @@ namespace Mu2eEvtAna {
           }
         }
         if(base_id) {
+          // 2026-12-14: trk_qual > 0.01818046 && (trk_cluster <= 0. || (trk_pid > 0.12466573)) && (trk_cluster > 0. || (trk_trkonlypid > 0.22187894))
           bool test_id = true;
-          test_id &= is_offspill_ || track_->TFront() >=  500.;
-          test_id &= track_->CosThetaFront() > 0.5 && track_->CosThetaFront() < 0.7;
-          test_id &= track_->RMaxFront() > 400. && track_->RMaxFront() < 650.;
+          test_id &= is_offspill_ || track_->TFront() >=  475.;
+          test_id &= track_->TrkQual() > 0.01818046;
           if(track_->ECluster() > 0.) { // has a calo cluster for PID
-            test_id &= track_->EPFront() < 1.2;
-            test_id &= track_->PID() > 0.1;
+            test_id &= track_->PID() > 0.12466573;
           } else { // no calo cluster for PID
-            test_id &= track_->TrkPID() > 0.1;
-            test_id &= track_->AltTrkQual() > 0.03;
-            test_id &= track_->CosmicID() > 0.2;
+            test_id &= track_->TrkPID() > 0.22187894;
           }
-          // test_id &= track_->TrkQual() > 0.014;
           if(test_id) {
             int test_cut_offset = 0;
             if(ID_p.CheckBit(kCRV))                       test_cut_offset += kCRVVetoOffset;
