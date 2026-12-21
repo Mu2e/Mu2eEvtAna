@@ -161,6 +161,9 @@ def report(dataset, result, wall, sets):
     print(f"  nseen    {norm.nseen:>12}   N(processed events)")
     print(f"  naccept  {norm.naccept:>12}   N(accepted events, set {PRIMARY_SET})")
     print(f"  nneg     {norm.nneg:>12}   N(negative weight events)")
+    print(f"  nproc    {norm.nproc if norm.proc_ok else 'n/a':>12}   N(processed by the ntuple maker, subrun tree)")
+    print(f"  ngen_ok  {norm.ngen_ok:>12}   1 if ngen is the exact count from the subrun tree")
+    print(f"  livetime {f'{norm.livetime:.1f}' if norm.live_ok else 'n/a':>12}   cosmic livetime [s], subrun tree")
     for set_id in sorted(sets):
         selection = sets[set_id]
         flow = result["flows"][set_id]
@@ -258,6 +261,11 @@ def main():
     gen_per_event = (spec.n_gen_events / spec.n_events) if spec.n_events else 0.0
     partial = len(files) < len(spec.files())
 
+    # N(gen), N(processed) and the cosmic livetime from the files' subrun trees, where they have one
+    counts = histograms.subrun_counts(files)
+    for message in counts.messages:
+        print(f"warning: {message}")
+
     dataset = Dataset(files, branches=selections.BRANCHES)
     dataset._gen_per_event = gen_per_event
     dataset._options = options
@@ -281,11 +289,14 @@ def main():
         subprocess.run(command, check=True)
         if config:
             histograms.add_config_records(output, config)
+        norm_info = histograms.replace_norm(output, counts)
+        result["norm"] = norm_info
     else:
         start = time.time()
         result = dataset.map(process, workers=args.jobs, backend=backend, reduce=merge)
         wall = time.time() - start
         result["norm"].ngen = int(round(gen_per_event * result["norm"].nntuple))
+        result["norm"].apply_subrun_counts(counts)
         result["books"].write(output, result["norm"], config=config)
 
     if partial:

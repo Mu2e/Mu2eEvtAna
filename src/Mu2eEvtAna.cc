@@ -54,6 +54,11 @@ namespace Mu2eEvtAna {
     if (file_name.EndsWith(".root")) { // assume it's a single file FIXME: Allow for wildcards
       ntuple_->Add(file_name.Data());
       tree_entries_ = ntuple_->GetEntries();
+      if(TFile* f = TFile::Open(file_name, "READ")) {
+        TTree* t = (TTree*) f->Get("EventNtuple/ntuple");
+        AddSubRunCounts(f, (t) ? t->GetEntriesFast() : 0);
+        f->Close();
+      }
     } else { // assume it's a file list
       std::ifstream filelist(file_name.Data());
       if (filelist.is_open()) {
@@ -83,8 +88,10 @@ namespace Mu2eEvtAna {
           TFile* f = TFile::Open(line_t, "READ");
           if(f) {
             TTree* t = (TTree*) f->Get("EventNtuple/ntuple");
-            if(t) accumulated_entries += t->GetEntriesFast();
-            else {
+            if(t) {
+              accumulated_entries += t->GetEntriesFast();
+              AddSubRunCounts(f, t->GetEntriesFast());
+            } else {
               printf("%s: Error! Unable to retrieve the ntuple from %s\n", __func__, line_t.Data());
             }
             f->Close();
@@ -105,6 +112,44 @@ namespace Mu2eEvtAna {
     }
     if(verbose_ > -1) printf("\n");
     return 0;
+  }
+
+  //------------------------------------------------------------------------------------
+  // Add the counts in a file's subrun tree to the normalization information. Nothing is guessed: a missing tree or
+  // branch, a negative count (the ntuple maker's "not available" value), or a (run, subrun) seen in more than one file
+  // (whose counts may be shared between the files, so summing could double count) turns that quantity's flag off.
+  void Mu2eEvtAna::AddSubRunCounts(TFile* file, Long64_t file_entries) {
+    ++sub_nfiles_;
+    sub_entries_ += file_entries;
+    TTree* t = (TTree*) file->Get("EventNtuple/subrunNtuple");
+    if(!t) { // an ntuple made before the subrun tree existed
+      sub_ngen_ok_ = sub_proc_ok_ = sub_live_ok_ = false;
+      return;
+    }
+    Int_t run = -1, subrun = -1;
+    Long_t ngen = -1, nproc = -1;
+    Float_t live = -1.;
+    const bool has_ids  = t->SetBranchAddress("run", &run) >= 0 && t->SetBranchAddress("subrun", &subrun) >= 0;
+    const bool has_gen  = t->GetBranch("genEventCount")  && t->SetBranchAddress("genEventCount" , &ngen ) >= 0;
+    const bool has_proc = t->GetBranch("procEventCount") && t->SetBranchAddress("procEventCount", &nproc) >= 0;
+    const bool has_live = t->GetBranch("cosmicLivetime") && t->SetBranchAddress("cosmicLivetime", &live ) >= 0;
+    if(!has_gen ) sub_ngen_ok_ = false;
+    if(!has_proc) sub_proc_ok_ = false;
+    if(!has_live) sub_live_ok_ = false;
+    Long64_t file_nproc = 0;
+    for(Long64_t i = 0; i < t->GetEntries(); ++i) {
+      t->GetEntry(i);
+      const bool repeated = !has_ids || !subruns_seen_.insert({run, subrun}).second;
+      if(has_proc) file_nproc += nproc; // events in this file, so always additive
+      if(has_gen) { if(ngen < 0 || repeated) sub_ngen_ok_ = false; else sub_ngen_ += ngen; }
+      if(has_live) { if(live < 0. || repeated) sub_live_ok_ = false; else sub_live_ += live; }
+    }
+    sub_nproc_ += file_nproc;
+    if(has_proc && file_nproc != file_entries) {
+      sub_proc_ok_ = false;
+      printf("Mu2eEvtAna::%s: Warning! %s has %lld events but the subrun tree counts %lld processed: events may be missing\n",
+             __func__, file->GetName(), file_entries, file_nproc);
+    }
   }
 
   //------------------------------------------------------------------------------------
@@ -1167,6 +1212,11 @@ namespace Mu2eEvtAna {
     tnorm_->Branch("npresel", &norm_.npresel_);
     tnorm_->Branch("naccept", &norm_.naccept_);
     tnorm_->Branch("nneg"   , &norm_.nneg_   );
+    tnorm_->Branch("nproc"   , &norm_.nproc_   );
+    tnorm_->Branch("proc_ok" , &norm_.proc_ok_ );
+    tnorm_->Branch("ngen_ok" , &norm_.ngen_ok_ );
+    tnorm_->Branch("livetime", &norm_.livetime_);
+    tnorm_->Branch("live_ok" , &norm_.live_ok_ );
 
     // Initialize histograms
     hist_dir_->cd();
@@ -1701,8 +1751,18 @@ namespace Mu2eEvtAna {
     //---------------------------------------------------
     // Store the normalization information for the ntuple
 
-    // FIXME: Figure out how to access gen count objects
-    norm_.ngen_    = entries;
+    // N(gen), N(processed) and cosmic livetime come from the input files' subrun trees, never from the entry count
+    const bool have_files = sub_nfiles_ > 0;
+    norm_.ngen_     = (have_files && sub_ngen_ok_) ? sub_ngen_ : 0;
+    norm_.ngen_ok_  = (have_files && sub_ngen_ok_);
+    norm_.nproc_    = (have_files && sub_proc_ok_) ? sub_nproc_ : 0;
+    norm_.proc_ok_  = (have_files && sub_proc_ok_);
+    norm_.livetime_ = (have_files && sub_live_ok_) ? sub_live_ : 0.;
+    norm_.live_ok_  = (have_files && sub_live_ok_);
+    if(verbose_ > -1) printf("Mu2eEvtAna::%s: Subrun counts: N(gen) %s, N(processed) %s, cosmic livetime %s\n", __func__,
+                             (norm_.ngen_ok_) ? Form("%lld", norm_.ngen_) : "unavailable",
+                             (norm_.proc_ok_) ? Form("%lld", norm_.nproc_) : "unavailable",
+                             (norm_.live_ok_) ? Form("%.1f s", norm_.livetime_) : "unavailable");
     norm_.nntuple_ = entries;
     norm_.nseen_   = (presel_list) ? max_entry - first : nseen; // every entry in the range, so N(seen) normalization is unchanged
     norm_.npresel_ = nseen;

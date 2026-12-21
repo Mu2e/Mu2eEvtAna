@@ -8,6 +8,7 @@
 // standard includes
 #include <vector>
 #include <utility>
+#include <set>
 #include <fstream>
 #include <iostream>
 #include <bitset>
@@ -84,6 +85,8 @@ namespace Mu2eEvtAna {
     virtual void BookHistograms(TDirectory* dir);
 
     int  AddFile(TString file_name, Long64_t max_entries = -1, Long64_t first_entry = 0);
+    // Add the counts in a file's EventNtuple/subrunNtuple (N(gen), N(processed), cosmic livetime) to the normalization
+    void AddSubRunCounts(TFile* file, Long64_t file_entries);
     void SetInput(TChain* tree) { ntuple_ = tree; }
     void SetName(TString name) { name_ = name; }
     // Load JSON selection sets (see SelectionConfig); returns false (after printing why) if the file is invalid or the
@@ -294,6 +297,16 @@ namespace Mu2eEvtAna {
     TString         preselection_ = "";
 
     Long64_t        tree_entries_ = 0;
+    std::set<std::pair<int,int>> subruns_seen_; //(run, subrun) already counted, to catch a subrun repeated across files
+    // Running subrun counts over the files added (see AddSubRunCounts); the flags start true and only go false
+    Long64_t        sub_ngen_ = 0;
+    Long64_t        sub_nproc_ = 0;
+    Double_t        sub_live_ = 0.;
+    Long64_t        sub_entries_ = 0; //ntuple entries of the files added
+    int             sub_nfiles_ = 0;
+    bool            sub_ngen_ok_ = true;
+    bool            sub_proc_ok_ = true;
+    bool            sub_live_ok_ = true;
 
     // Branches turned off/on by InitializeInput() before the rooutil::Event is constructed.
     // disabled_branches_ starts with the same set Mu2eEvtAna has always disabled by default;

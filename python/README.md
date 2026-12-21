@@ -10,7 +10,7 @@ Ana/
     trk_75/  evt_75/      # signal selection
     trk_0/   evt_0/       # p > 90 MeV/c
   data/
-    Norm                  # TTree: ngen, nntuple, nseen, naccept, nneg
+    Norm                  # TTree: ngen, nntuple, nseen, npresel, naccept, nneg, nproc, proc_ok, ngen_ok, livetime, live_ok
 ```
 
 Histogram names and binning are those of `Mu2eEvtAna::BookTrackHist`, so the existing
@@ -84,20 +84,21 @@ Momentum and the fit parameters are taken at `TT_Front`, matching `Track_t::PFro
 
 | branch | meaning | here |
 |---|---|---|
-| `ngen` | N(generated events) | from the dataset table, not the ntuple |
+| `ngen` | N(generated events) | exact from the subrun tree when available (`ngen_ok` = 1), else the dataset-table estimate |
 | `nntuple` | N(events in the input ntuple) | entries in the files read |
 | `nseen` | N(processed events) | equals `nntuple`; every entry is read |
 | `naccept` | N(accepted events) | events with >= 1 track surviving set `PRIMARY_SET` (75) |
 | `nneg` | N(negative weight events) | 0 — no weights are applied yet |
 
-`ngen` improves on the `FIXME` in `Mu2eEvtAna.cc`, which falls back to the entry count: it
-is taken from `datasets.py`'s generated-event count. When only part of the file list is
-processed (`--max-files`) it is **scaled** by the fraction of ntuple events seen, and the
-scaling is printed so it is not mistaken for an exact count.
+`ngen`, `nproc` and `livetime` come from the input files' subrun trees (`histograms.subrun_counts`; same rules as
+`Mu2eEvtAna::AddSubRunCounts`, see the top-level README). When a file has no subrun tree, `ngen_ok` is 0 and `ngen` falls
+back to `datasets.py`'s generated-event count, **scaled** by the fraction of ntuple events seen when only part of the file
+list is processed (`--max-files`); the scaling is printed so it is not mistaken for an exact count.
 
 With `--split-files` each worker writes its own `Norm` entry and `hadd` concatenates them,
 so the merged tree holds one entry per worker and the totals are the sums — the same shape
-`Mu2eEvtAna` produces when its jobs are merged.
+`Mu2eEvtAna` produces when its jobs are merged. The subrun counts cover the whole file list (a file can span
+several workers), so after the merge the Norm tree is replaced by one summed entry that carries them.
 
 ### Parallel processing and merging
 

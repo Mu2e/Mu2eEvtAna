@@ -75,7 +75,7 @@ It stops with an error when an ntuple lacks the information a weight or veto nee
 
 ```
 Ana/Hist/<type>_<set>/<hist>   # type: evt, trk, cls, tcs, lns, crv, ...; set: selection index
-Ana/data/Norm                  # TTree with ngen, nntuple, nseen, naccept, nneg
+Ana/data/Norm                  # TTree with ngen, nntuple, nseen, npresel, naccept, nneg, nproc, livetime and their *_ok flags
 Ana/sets                       # JSON index of the configured selection sets (when a selection config is used)
 ```
 
@@ -270,3 +270,23 @@ model.write("output/my_search")        # then run Combine there, e.g. the comman
 | `plotter/` | Plotting tool and examples |
 | `python/` | Python histogramming |
 | `combine/` | Combine model building (`mu2ecombine`) |
+
+## Normalization counts from the subrun tree
+
+N(generated), N(processed) and the cosmic livetime are read from each input file's `EventNtuple/subrunNtuple`
+(`genEventCount`, `procEventCount`, `cosmicLivetime`), summed over the files read, and written to the `Norm` tree.
+Ntuples made before that tree existed (for example MDC2025au) do not have it.
+
+| branch | meaning |
+|---|---|
+| `ngen`, `ngen_ok` | N(gen) summed over the subruns of the files read; `ngen_ok` is 1 only if every subrun has `genEventCount >= 0` and no (run, subrun) is repeated across files. `ngen` is 0 otherwise: **the entry count is never used as N(gen)** |
+| `nproc`, `proc_ok` | events the ntuple maker processed; `proc_ok` is 1 only if it equals the entries of the files read, so 0 flags missing or truncated events |
+| `livetime`, `live_ok` | cosmic livetime [s]; `live_ok` is 0 for samples with no livetime product (the ntuple maker stores -1) |
+
+Notes:
+- The counts cover **the files read**. If only part of the entries is processed (`max_entries`, `first_entry`), scale by
+  `nseen / nproc` (or `nseen / nntuple`) before using `ngen` or `livetime`, e.g. when `max_entries` stops inside the first file.
+- Combining outputs (hadd, thread merges) concatenates the `Norm` entries: sum the counts, and treat a quantity as
+  available only if its flag is 1 in every entry.
+- The Python loader (`python/make_histograms.py`) reads the same trees (`histograms.subrun_counts`). It keeps its
+  dataset-table estimate of `ngen` when the exact count is unavailable (`ngen_ok = 0`).
