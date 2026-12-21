@@ -155,16 +155,7 @@ namespace Mu2eEvtAna {
     }
 
     // Pion survival weights for RPC samples generated with pion decay off
-    rpc_weight_ = name_.Contains("rpce") || name_.Contains("rpci");
-    wt_tree_  = nullptr;
-    wt_index_ = -1;
-    if(rpc_weight_) {
-      if(!ntuple_->FindBranch(kEvtWtBranch))
-        throw std::runtime_error(Form("Run1BAna::%s: %s needs the pion survival weight, but the ntuple has no %s branch",
-                                      __func__, name_.Data(), kEvtWtBranch));
-      ntuple_->SetBranchAddress(kEvtWtBranch, &evtwt_); // same buffer as the base class's FamilySplit weight
-      printf("Run1BAna::%s: Weighting %s by the pion survival probability (%s%s)\n", __func__, name_.Data(), kEvtWtBranch, kRPCWeightLeaf);
-    }
+    InitRPCWeight(name_.Contains("rpce") || name_.Contains("rpci"), kRPCWeightLeaf);
     return 0;
   }
 
@@ -209,25 +200,7 @@ namespace Mu2eEvtAna {
       }
     }
 
-    if(rpc_weight_) {
-      // The evtwt leaves follow the input's EventWeight module labels, so find the generator's leaf in each input tree
-      TTree* tree = ntuple_->GetTree();
-      if(tree != wt_tree_) {
-        wt_tree_  = tree;
-        wt_index_ = FindEvtWtLeaf(tree, kRPCWeightLeaf);
-        if(wt_index_ < 0 || wt_index_ >= EvtWt_t::kMaxWeights)
-          throw std::runtime_error(Form("Run1BAna::%s: No %s%s weight in %s", __func__, kEvtWtBranch, kRPCWeightLeaf,
-                                        (ntuple_->GetCurrentFile()) ? ntuple_->GetCurrentFile()->GetName() : "the input"));
-      }
-      // The weight is exp(-pion proper time), in [0, 1]. Anything else (-1 for an event without weights, inf, or stale
-      // values from EventNtuple versions that filled evtwt from the previous event's handles) can't be used.
-      const float w = evtwt_.weights[wt_index_];
-      if(!std::isfinite(w) || w < 0.f || w > 1.f)
-        throw std::runtime_error(Form("Run1BAna::%s: Invalid pion survival weight %g in event %i:%i:%i -- this EventNtuple "
-                                      "version may fill evtwt from the previous event (fixed in EventNtupleMaker)",
-                                      __func__, w, evt_.run_, evt_.subrun_, evt_.event_));
-      evt_.weight_ *= w;
-    }
+    ApplyRPCWeight();
   }
 
   //------------------------------------------------------------------------------------

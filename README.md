@@ -66,7 +66,7 @@ root.exe -q -b 'Mu2eEvtAna/scripts/make_histograms.C(1, "my_files.txt", 1, "run1
 | Function | Class | Purpose |
 |---|---|---|
 | `mu2e_ana` | `Mu2eEvtAna` | Base event, track, calorimeter, and CRV histograms |
-| `cnv_ana` | `ConvAna` | Conversion-electron/positron selections (Run 1A) |
+| `cnv_ana` | `ConvAna` | Conversion-electron/positron selections (Run 1A); applies the RPC pion survival weight |
 | `rmc_ana` | `RMCAna` | RMC selections |
 | `run1b_ana` | `Run1BAna` | Run 1B (field-off) calorimeter selections: RMC, RPC, CE, protons |
 
@@ -81,6 +81,19 @@ Other packages register their own analyzers with `RegisterAnalyzer(function, cla
   primary), and of the RMC/proton/neutron/DIO tails in pileup.
 
 It stops with an error when an ntuple lacks the information a weight or veto needs.
+
+**RPC pion survival weight.** Samples of radiative pion capture are generated with the pion decay off, so each event carries
+its survival probability, exp(-pion proper time) in [0, 1], as a leaf of the ntuple's `evtwt.` branch. `Mu2eEvtAna::InitRPCWeight()`
+/ `ApplyRPCWeight()` (shared by `Run1BAna` and `ConvAna`) multiply the histogram fill weight by it for the RPC internal and
+external samples (name tags `rpce`/`rpci`; `ConvAna` also matches `RPCExternal`/`RPCInternal` in the dataset name):
+- `ConvAna` (Run 1A `RPC*PhysicalMix1BB` samples, MDC2025bi): leaf `evtwt.StopSelector`. In these samples the `generate`
+  (RPCGun) weight is 1: the pion decay is applied by the `StopSelection` filter.
+- `Run1BAna`: leaf `evtwt.generate`.
+
+An RPC ntuple without the branch or leaf, or an event with a weight outside [0, 1], is an error: no average or default weight
+is ever substituted. The `Norm` tree counts (`ngen`, `nseen`, ...) stay unweighted. With the weight applied, the expected rate
+is `N_gen`-normalized with **pion stops per POT x RPC branching fraction** and **no average survival factor**: the weights
+already carry the survival probability, so the weighted histogram integral is the surviving-pion yield per generated event.
 
 ### Output layout
 

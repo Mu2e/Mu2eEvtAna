@@ -143,10 +143,7 @@ namespace Mu2eEvtAna {
     Long64_t n_prirel_checked_ = 0    ; // primary calomcsim entries whose prirel was checked
 
     // evtwt branch buffer (evtwt_) and its leaf lookup are in Mu2eEvtAna
-    static constexpr const char* kRPCWeightLeaf = "generate"; // RPCGun module label
-    bool    rpc_weight_ = false  ;
-    TTree*  wt_tree_    = nullptr; // input tree wt_index_ was found for
-    int     wt_index_   = -1     ; // index of kRPCWeightLeaf in evtwt_.weights
+    static constexpr const char* kRPCWeightLeaf = "generate"; // RPCGun module label; the weight is applied by Mu2eEvtAna::ApplyRPCWeight()
 
   };
 }

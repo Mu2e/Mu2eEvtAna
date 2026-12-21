@@ -63,7 +63,10 @@ namespace Mu2eEvtAna {
     void FillSystematicHist(SysHist_t* Hist);
     bool ProcessEvent() override;
     void InitializeEvent() override;
-    void SetEventWeight(); // apply per-event sample weights (antiproton reweighting)
+    void SetEventWeight(); // apply per-event sample weights (antiproton reweighting, RPC pion survival)
+    // EventWeight module label of the pion survival probability in the RPC *PhysicalMix samples (the pion decay is
+    // applied by the StopSelection filter; the RPCGun 'generate' weight is 1 there)
+    static constexpr const char* kRPCWeightLeaf = "StopSelector";
     void InitTrack(const rooutil::Track* track, Track_t& trk_par) override;
 
     int InitializeInput() override;

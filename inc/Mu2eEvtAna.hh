@@ -325,6 +325,18 @@ namespace Mu2eEvtAna {
     static int FindEvtWtLeaf(TTree* tree, const char* leaf); // index into evtwt_.weights, or -1
     EvtWt_t evtwt_;
 
+    // Pion survival weight of RPC samples generated with pion decay off: the weight is exp(-pion proper time), in [0, 1].
+    // The analysis enables it for RPC samples with InitRPCWeight() in InitializeInput() (the leaf is that of the EventWeight
+    // module of the sample's configuration) and applies it to evt_.weight_ with ApplyRPCWeight() in ProcessEvent().
+    // A missing branch/leaf or an invalid value is an error: no average weight is ever substituted.
+    // Only the histogram fill weight changes: the Norm tree counts (ngen, nseen) stay unweighted.
+    bool        rpc_weight_      = false  ;
+    const char* rpc_weight_leaf_ = nullptr;
+    TTree*      wt_tree_         = nullptr; // input tree wt_index_ was found for
+    int         wt_index_        = -1     ; // index of rpc_weight_leaf_ in evtwt_.weights
+    void InitRPCWeight(bool enable, const char* leaf);
+    void ApplyRPCWeight();
+
     // FamilySplitSource weight (leaf "FamilySplit"): required for cosmic samples made with it, and can be negative.
     // Applied to evt_.weight_ in InitEvent() when the input has it.
     static constexpr const char* kFamilySplitLeaf = "FamilySplit";

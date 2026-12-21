@@ -327,6 +327,8 @@ namespace Mu2eEvtAna {
   int ConvAna::InitializeInput() {
     Mu2eEvtAna::InitializeInput();
     InitDataset();
+    // Pion survival weight of RPC samples (internal and external): required, an ntuple without it is an error
+    InitRPCWeight(dataset_ == kRPCE || dataset_ == kRPCI, kRPCWeightLeaf);
     return 0;
   }
 
@@ -816,6 +818,7 @@ namespace Mu2eEvtAna {
   //------------------------------------------------------------------------------------
   // Apply per-event sample weights
   void ConvAna::SetEventWeight() {
+    ApplyRPCWeight(); // pion survival probability for RPC samples
     for(int isimp = 0; isimp < evt_.nsimps_; ++isimp) {
       auto& simp = simps_[isimp];
       // Antiproton reweighting

@@ -130,6 +130,42 @@ namespace Mu2eEvtAna {
     return -1;
   }
 
+  // Enable the pion survival weight (evtwt leaf `leaf`) for an RPC sample, or disable it
+  void Mu2eEvtAna::InitRPCWeight(bool enable, const char* leaf) {
+    rpc_weight_      = enable;
+    rpc_weight_leaf_ = leaf;
+    wt_tree_         = nullptr;
+    wt_index_        = -1;
+    if(!rpc_weight_) return;
+    if(!ntuple_->FindBranch(kEvtWtBranch))
+      throw std::runtime_error(Form("Mu2eEvtAna::%s: %s needs the pion survival weight, but the ntuple has no %s branch",
+                                    __func__, name_.Data(), kEvtWtBranch));
+    ntuple_->SetBranchAddress(kEvtWtBranch, &evtwt_); // same buffer as the FamilySplit weight
+    printf("Mu2eEvtAna::%s: Weighting %s by the pion survival probability (%s%s)\n", __func__, name_.Data(), kEvtWtBranch, rpc_weight_leaf_);
+  }
+
+  // Multiply the event weight by the pion survival probability of the RPC sample
+  void Mu2eEvtAna::ApplyRPCWeight() {
+    if(!rpc_weight_) return;
+    // The evtwt leaves follow the input's EventWeight module labels, so find the leaf in each input tree
+    TTree* tree = ntuple_->GetTree();
+    if(tree != wt_tree_) {
+      wt_tree_  = tree;
+      wt_index_ = FindEvtWtLeaf(tree, rpc_weight_leaf_);
+      if(wt_index_ < 0 || wt_index_ >= EvtWt_t::kMaxWeights)
+        throw std::runtime_error(Form("Mu2eEvtAna::%s: No %s%s weight in %s", __func__, kEvtWtBranch, rpc_weight_leaf_,
+                                      (ntuple_->GetCurrentFile()) ? ntuple_->GetCurrentFile()->GetName() : "the input"));
+    }
+    // The weight is exp(-pion proper time), in [0, 1]. Anything else (-1 for an event without weights, inf, or stale
+    // values from EventNtuple versions that filled evtwt from the previous event's handles) can't be used.
+    const float w = evtwt_.weights[wt_index_];
+    if(!std::isfinite(w) || w < 0.f || w > 1.f)
+      throw std::runtime_error(Form("Mu2eEvtAna::%s: Invalid pion survival weight %g in event %i:%i:%i -- this EventNtuple "
+                                    "version may fill evtwt from the previous event (fixed in EventNtupleMaker)",
+                                    __func__, w, evt_.run_, evt_.subrun_, evt_.event_));
+    evt_.weight_ *= w;
+  }
+
   // Add the counts in a file's subrun tree to the normalization information. Nothing is guessed: a missing tree or
   // branch, a negative count (the ntuple maker's "not available" value), or a (run, subrun) seen in more than one file
   // (whose counts may be shared between the files, so summing could double count) turns that quantity's flag off.
