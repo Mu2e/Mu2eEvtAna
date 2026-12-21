@@ -30,6 +30,7 @@ public:
   Exposure_t exposure_used_                         ; // exposure after the data sampling correction, set by init()
   bool       scale_exposure_to_data_ = true         ; // reduce the exposure if the data inputs are incomplete
   bool       require_signals_        = true         ; // missing signal or data files fail init(); missing backgrounds are skipped
+  bool       allow_missing_events_   = false        ; // accept Norm-tree normalization (rate_from_norm) from inputs that may be missing events
 
   // Output
   TString              figdir_  = "figures/plots"   ; // figure directory
@@ -193,6 +194,70 @@ public:
   }
 
   //-------------------------------------------------------------------------------------------------------
+  // Norm tree entries summed. A *_ok flag is true only if it is set in every entry, so a tree from an older
+  // Mu2eEvtAna (no flags) has none available.
+  struct NormCounts_t {
+    bool   found = false;
+    double nseen = 0., nntuple = 0., ngen = 0., livetime = 0.;
+    bool   ngen_ok = true, proc_ok = true, live_ok = true;
+  };
+
+  NormCounts_t read_norm_counts(TFile* f) const {
+    NormCounts_t c;
+    if(!f || layout_.norm_path_ == "") return c;
+    auto t = dynamic_cast<TTree*>(f->Get(layout_.norm_path_));
+    if(!t) return c;
+    c.found = true;
+    auto has = [&t](const char* name) { return t->GetBranch(name) != nullptr; };
+    auto value = [&t](const char* name, const Long64_t entry) {
+      TLeaf* leaf = t->GetLeaf(name);
+      leaf->GetBranch()->GetEntry(entry);
+      return leaf->GetValue();
+    };
+    const bool have_flags = has("ngen_ok") && has("proc_ok") && has("live_ok") && has("ngen") && has("livetime");
+    if(!have_flags || !has("nseen") || !has("nntuple")) {
+      c.ngen_ok = c.proc_ok = c.live_ok = false;
+    }
+    for(Long64_t entry = 0; entry < t->GetEntries(); ++entry) {
+      if(has("nseen"   )) c.nseen    += value("nseen"   , entry);
+      if(has("nntuple")) c.nntuple  += value("nntuple" , entry);
+      if(!have_flags) continue;
+      c.ngen     += value("ngen"    , entry);
+      c.livetime += value("livetime", entry);
+      c.ngen_ok   = c.ngen_ok && value("ngen_ok", entry) > 0.5;
+      c.proc_ok   = c.proc_ok && value("proc_ok", entry) > 0.5;
+      c.live_ok   = c.live_ok && value("live_ok", entry) > 0.5;
+    }
+    return c;
+  }
+
+  // Normalization of a process from its Norm tree (Process_t::rate_from_norm). Returns false, with a message, if the
+  // count it needs is unavailable. Nothing is estimated.
+  bool norm_from_file(const Process_t& p, double& norm) const {
+    const bool livetime = p.exposure_ == kLivetime;
+    const NormCounts_t c = read_norm_counts(p.f_);
+    auto fail = [&](const char* why) {
+      printf("Plotter::%s: %s: cannot take the normalization from the Norm tree of %s: %s. Use mc_norm() with a count you "
+             "supply instead.\n", "norm_from_file", p.name_.Data(), p.file_.Data(), why);
+      return false;
+    };
+    if(!c.found) return fail("no Norm tree");
+    if(c.nseen <= 0. || c.nntuple <= 0.) return fail("it reports no events seen");
+    if(livetime && !c.live_ok) return fail("the cosmic livetime is not available (live_ok = 0)");
+    if(!livetime && !c.ngen_ok) return fail("N(generated) is not available (ngen_ok = 0)");
+    if(!c.proc_ok && !allow_missing_events_) {
+      return fail("the processed-event count of the subrun tree differs from the ntuple entries, so events may be missing "
+                  "(set allow_missing_events_ to accept it)");
+    }
+    // the counts cover the input files; only nseen of their nntuple entries were processed
+    const double count = ((livetime) ? c.livetime : c.ngen)*c.nseen/c.nntuple;
+    norm = mc_norm(p.norm_rate_, count, p.norm_emin_, p.norm_emax_);
+    if(debug_ > 0) printf("Plotter::%s: %s: %s %.6g (x%.4g processed) --> norm %.6g\n", __func__, p.name_.Data(),
+                          (livetime) ? "livetime" : "N(gen)", (livetime) ? c.livetime : c.ngen, c.nseen/c.nntuple, norm);
+    return true;
+  }
+
+  //-------------------------------------------------------------------------------------------------------
   // Open the inputs and evaluate the sampling corrections. Returns 0 on success.
   int init() {
     close();
@@ -225,6 +290,16 @@ public:
       }
       ++nopen;
       if(debug_ > 0) printf("Plotter::%s: Opened %s for %s\n", __func__, p.file_.Data(), p.name_.Data());
+
+      if(p.norm_from_file_) {
+        if(p.n_expected_ > 0) {
+          printf("Plotter::%s: %s uses both rate_from_norm() and expected(), which would correct for partial processing "
+                 "twice\n", __func__, p.name_.Data());
+          return 1;
+        }
+        if(!norm_from_file(p, p.norm_)) return 1;
+        continue;
+      }
 
       // Correct for unprocessed events
       if(p.n_expected_ <= 0) continue;

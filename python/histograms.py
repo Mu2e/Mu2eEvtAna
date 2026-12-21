@@ -15,7 +15,7 @@ parent, when the merged book is written out.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -32,6 +32,12 @@ class Norm:
     ``npresel``  N(entries passing the preselection and processed; = ``nseen`` without one)
     ``naccept``  N(accepted events)
     ``nneg``     N(negative weight events)
+    ``nproc``    N(events the ntuple maker processed), summed over the input files' subruns
+    ``proc_ok``  1 if ``nproc`` is available and equals the entries of the files read
+    ``ngen_ok``  1 if ``ngen`` is the exact N(gen) from the input files' subrun trees (0: not available;
+                 ``ngen`` is then 0, or the dataset-table estimate when the caller supplies one)
+    ``livetime`` cosmic livetime [s], summed over the input files' subruns
+    ``live_ok``  1 if ``livetime`` is available (``cosmicLivetime`` >= 0 in every subrun)
     """
 
     ngen: int = 0
@@ -40,6 +46,11 @@ class Norm:
     npresel: int = 0
     naccept: int = 0
     nneg: int = 0
+    nproc: int = 0
+    proc_ok: int = 0
+    ngen_ok: int = 0
+    livetime: float = 0.
+    live_ok: int = 0
 
     def __iadd__(self, other: "Norm") -> "Norm":
         self.ngen += other.ngen
@@ -48,7 +59,101 @@ class Norm:
         self.npresel += other.npresel
         self.naccept += other.naccept
         self.nneg += other.nneg
+        # the subrun counts belong to the whole file list, so they are set once with apply_subrun_counts()
         return self
+
+    def apply_subrun_counts(self, counts: "SubRunCounts") -> None:
+        """Take N(processed), N(gen) and the cosmic livetime from ``counts`` (see :func:`subrun_counts`).
+
+        ``ngen`` is only replaced when the exact count is available, so a caller's own estimate survives."""
+        self.nproc, self.proc_ok = (counts.nproc, 1) if counts.proc_ok else (0, 0)
+        self.livetime, self.live_ok = (counts.livetime, 1) if counts.live_ok else (0., 0)
+        self.ngen_ok = int(counts.ngen_ok)
+        if counts.ngen_ok:
+            self.ngen = counts.ngen
+
+@dataclass
+class SubRunCounts:
+    """Counts summed over the ``EventNtuple/subrunNtuple`` of a list of ntuple files; see :func:`subrun_counts`."""
+
+    ngen: int = 0
+    nproc: int = 0
+    livetime: float = 0.
+    ngen_ok: bool = True
+    proc_ok: bool = True
+    live_ok: bool = True
+    nfiles: int = 0
+    messages: list = field(default_factory=list)
+
+
+def subrun_counts(files) -> SubRunCounts:
+    """N(generated), N(processed) and cosmic livetime from the subrun trees of ``files``.
+
+    Mirrors ``Mu2eEvtAna::AddSubRunCounts``. Nothing is guessed: a file without the subrun tree or a branch, a negative
+    count (the ntuple maker's "not available" value), or a (run, subrun) that appears in more than one file (its counts
+    may be shared between the files, so summing could double count) turns that quantity's flag off. N(processed) must
+    also equal the entries of the files, or events may be missing.
+    """
+    import uproot
+
+    out = SubRunCounts()
+    seen = set()
+    for path in files:
+        out.nfiles += 1
+        with uproot.open(path) as handle:
+            entries = handle["EventNtuple/ntuple"].num_entries
+            if "EventNtuple/subrunNtuple" not in handle:
+                out.ngen_ok = out.proc_ok = out.live_ok = False
+                out.messages.append(f"{path}: no subrun tree")
+                continue
+            tree = handle["EventNtuple/subrunNtuple"]
+            have = set(tree.keys())
+            table = tree.arrays(library="np")  # a dict, or a structured array when the branches are all the same length
+            names = set(table.keys()) if isinstance(table, dict) else set(table.dtype.names or ())
+            arrays = {name: table[name] for name in names}
+            # the run and subrun sit in the nested ``srinfo`` record of real files; synthetic files may hold them flat
+            ids = {}
+            for name in ("srinfo/run", "srinfo/subrun"):
+                try:
+                    ids[name] = tree[name].array(library="np")
+                except uproot.KeyInFileError:
+                    ids[name] = arrays.get(name)
+            n = tree.num_entries
+        runs, subruns = ids["srinfo/run"], ids["srinfo/subrun"]
+        repeated = []
+        for i in range(n):
+            key = (int(runs[i]), int(subruns[i])) if runs is not None and subruns is not None else None
+            repeated.append(key is None or key in seen)
+            if key is not None:
+                seen.add(key)
+        if "genEventCount" in have:
+            for value, rep in zip(arrays["genEventCount"], repeated):
+                if value < 0 or rep:
+                    out.ngen_ok = False
+                else:
+                    out.ngen += int(value)
+        else:
+            out.ngen_ok = False
+        if "cosmicLivetime" in have:
+            for value, rep in zip(arrays["cosmicLivetime"], repeated):
+                if value < 0 or rep:
+                    out.live_ok = False
+                else:
+                    out.livetime += float(value)
+        else:
+            out.live_ok = False
+        if "procEventCount" in have:
+            file_nproc = int(sum(int(v) for v in arrays["procEventCount"]))
+            out.nproc += file_nproc
+            if file_nproc != entries:
+                out.proc_ok = False
+                out.messages.append(f"{path}: {entries} events but the subrun tree counts {file_nproc} processed")
+        else:
+            out.proc_ok = False
+    if out.nfiles == 0:
+        out.ngen_ok = out.proc_ok = out.live_ok = False
+    return out
+
 
 #: (name, title, nbins, low, high, value) -- value pulls the quantity off a Track
 TRACK_HISTS = [
@@ -132,7 +237,7 @@ def _accumulate(counts, values, nbins, lo, hi, weight):
     arr = arr[np.isfinite(arr)]
     if arr.size == 0:
         return
-    idx = ((arr - lo) / (hi - lo) * nbins).astype(np.int64)
+    idx = (nbins * (arr - lo) / (hi - lo)).astype(np.int64)    # ROOT's operation order: exact at bin edges
     idx = idx[(idx >= 0) & (idx < nbins)]        # drop under/overflow, as the plots do
     if idx.size:
         np.add.at(counts, idx, weight)
@@ -141,10 +246,12 @@ def _accumulate(counts, values, nbins, lo, hi, weight):
 class Books:
     """All selection sets' books, keyed by set ID -- the parallel of Mu2eEvtAna's arrays."""
 
-    __slots__ = ("books",)
+    __slots__ = ("books", "types")
 
-    def __init__(self, set_ids):
+    def __init__(self, set_ids, types=None):
+        """``types`` maps a set ID to the histogram types to write (default: evt and trk)."""
         self.books = {set_id: Book(set_id) for set_id in set_ids}
+        self.types = dict(types or {})
 
     def __getitem__(self, set_id: int) -> Book:
         return self.books[set_id]
@@ -159,9 +266,10 @@ class Books:
                 self.books[set_id] += book
             else:
                 self.books[set_id] = book
+        self.types.update(other.types)
         return self
 
-    def write(self, path: str, norm: "Norm" = None, dir_name: str = "Ana") -> None:
+    def write(self, path: str, norm: "Norm" = None, dir_name: str = "Ana", config=None) -> None:
         """Write the books and the normalization tree in Mu2eEvtAna's layout.
 
         ``Ana/Hist/trk_<id>``, ``Ana/Hist/evt_<id>`` and ``Ana/data/Norm``, matching
@@ -178,13 +286,54 @@ class Books:
 
         for set_id in sorted(self.books):
             book = self.books[set_id]
-            _write_dir(hist_dir, f"trk_{set_id}", TRACK_HISTS, book.track)
-            _write_dir(hist_dir, f"evt_{set_id}", EVENT_HISTS, book.event)
+            types = self.types.get(set_id, ("evt", "trk"))
+            if "trk" in types:
+                _write_dir(hist_dir, f"trk_{set_id}", TRACK_HISTS, book.track)
+            if "evt" in types:
+                _write_dir(hist_dir, f"evt_{set_id}", EVENT_HISTS, book.event)
 
+        if config is not None:      # which ids the configured sets are, and where they came from
+            top.cd()
+            ROOT.TNamed("sets", config.index_json()).Write()
+            ROOT.TNamed("selection_config", config.text).Write()
         data_dir.cd()
         _write_norm(norm or Norm())
         out.Write()
         out.Close()
+
+
+def add_config_records(path: str, config, dir_name: str = "Ana") -> None:
+    """Add the ``sets`` / ``selection_config`` records to a file merged without them."""
+    import ROOT
+
+    out = ROOT.TFile(path, "UPDATE")
+    out.Get(dir_name).cd()
+    ROOT.TNamed("sets", config.index_json()).Write()
+    ROOT.TNamed("selection_config", config.text).Write()
+    out.Close()
+
+
+def replace_norm(path: str, counts: "SubRunCounts", dir_name: str = "Ana") -> "Norm":
+    """Replace the Norm tree of a merged file by one entry: the sum of its entries plus the subrun ``counts``.
+
+    ``--split-files`` parts each write a Norm entry that cannot know the subrun counts of the whole file list (a file
+    can be split over several parts), so they are applied to the merged result. Returns the new :class:`Norm`."""
+    import uproot
+    import ROOT
+
+    with uproot.open(path) as handle:
+        entries = handle[f"{dir_name}/data/Norm"].arrays(library="np")
+    total = Norm()
+    for name in ("ngen", "nntuple", "nseen", "npresel", "naccept", "nneg"):
+        setattr(total, name, int(entries[name].sum()))
+    total.apply_subrun_counts(counts)
+    out = ROOT.TFile.Open(path, "UPDATE")
+    folder = out.Get(f"{dir_name}/data")
+    folder.Delete("Norm;*")
+    folder.cd()
+    _write_norm(total)
+    out.Close()
+    return total
 
 
 def _write_norm(norm: "Norm") -> None:
@@ -195,9 +344,13 @@ def _write_norm(norm: "Norm") -> None:
 
     tree = ROOT.TTree("Norm", "Normalization information")
     buffers = {}
-    for name in ("ngen", "nntuple", "nseen", "npresel", "naccept", "nneg"):
+    for name in ("ngen", "nntuple", "nseen", "npresel", "naccept", "nneg", "nproc", "proc_ok", "ngen_ok"):
         buffers[name] = array.array("l", [int(getattr(norm, name))])
         tree.Branch(name, buffers[name], f"{name}/L")
+    buffers["livetime"] = array.array("d", [float(norm.livetime)])
+    tree.Branch("livetime", buffers["livetime"], "livetime/D")
+    buffers["live_ok"] = array.array("l", [int(norm.live_ok)])
+    tree.Branch("live_ok", buffers["live_ok"], "live_ok/L")
     tree.Fill()
     tree.Write()
 

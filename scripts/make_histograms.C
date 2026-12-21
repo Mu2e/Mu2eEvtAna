@@ -18,10 +18,21 @@
               or to the input file name for a file input
    presel_file: File holding the input preselection (Mu2eEvtAna::preselection_), used to hand the global preselection_ to
               the per-dataset sub-processes (processes > 1); normally left empty
+   selections: Optional JSON selection-set file (schema mu2eevtana.selections/1) with extra configured sets and control
+              regions, booked in addition to the hard-coded ones (see the README)
  **/
 int make_histograms(int processes = 1, TString dataset = "", const int mode = 1,
                     const char* function = "cnv_ana", int n_threads = 1, Long64_t max_entries = 1e5,
-                    TString name_tag = "", TString presel_file = "") {
+                    TString name_tag = "", TString presel_file = "", TString selections = "") {
+  if(selections != "") {
+    gSystem->ExpandPathName(selections);
+    if(gSystem->AccessPathName(selections)) {
+      cout << "Selection config file " << selections << " not found!\n";
+      return 1;
+    }
+    if(!gSystem->IsAbsoluteFileName(selections)) selections = gSystem->PrependPathName(gSystem->pwd(), selections);
+    selection_config_ = selections;
+  }
   if(presel_file != "" && !ReadPreselection(presel_file, preselection_)) {
     cout << "Preselection file " << presel_file << " not found!\n";
     return 1;
@@ -104,8 +115,8 @@ int make_histograms(int processes = 1, TString dataset = "", const int mode = 1,
         presel_out << preselection_.Data() << "\n";
         presel_out.close();
       }
-      TString command = Form("(root.exe -q -b \"${MUSE_WORK_DIR}/Mu2eEvtAna/scripts/make_histograms.C(0, \\\"%s\\\", %i, \\\"%s\\\", %i, %lld, \\\"\\\", \\\"%s\\\")\" >| log/out_%s.log 2>&1) & echo $!",
-                             config.name_.Data(), mode, function, n_threads, max_entries, process_presel_file.Data(), config.name_.Data());
+      TString command = Form("(root.exe -q -b \"${MUSE_WORK_DIR}/Mu2eEvtAna/scripts/make_histograms.C(0, \\\"%s\\\", %i, \\\"%s\\\", %i, %lld, \\\"\\\", \\\"%s\\\", \\\"%s\\\")\" >| log/out_%s.log 2>&1) & echo $!",
+                             config.name_.Data(), mode, function, n_threads, max_entries, process_presel_file.Data(), selection_config_.Data(), config.name_.Data());
       printf(" Submitting %-20s histogramming (%i threads)...\n", config.name_.Data(), n_threads);
       logs.push_back(Form("log/out_%s.log", config.name_.Data()));
       const int pid = TString(gSystem->GetFromPipe(command.Data())).Atoi();

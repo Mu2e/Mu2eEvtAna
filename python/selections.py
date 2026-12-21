@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from statistics import fmean
 
+import selection_config as _cfg
 from pyevtana import is_missing
 from pyevtana.surfaces import surface_id
 
@@ -44,7 +45,7 @@ class Track:
                  "front_times", "front_p", "front_pt", "front_cos", "front_pz",
                  "mid_t0err", "tandip", "d0", "rmax", "t0", "cluster_e",
                  "n_st", "n_opa", "st_boundary", "is_good", "is_downstream",
-                 "first_front_t", "mean_front_t")
+                 "first_front_t", "mean_front_t", "fitcon", "opainter", "tsdainter", "nst")
 
     def __init__(self, track):
         self.index = track.index
@@ -52,6 +53,11 @@ class Track:
         self.nactive = int(track.nactive)
         self.status = int(track.status)
         self.goodfit = int(track.goodfit)
+        # fit and intersection flags the fit stored in the trk branch (as Track_t reads them)
+        self.fitcon = float(track.fitcon)
+        self.opainter = bool(track.opainter)
+        self.tsdainter = bool(track.tsdainter)
+        self.nst = int(track.nstup) + int(track.nstdown)
         self.trkqual = float(track.qual().result)
         self.trkpid = float(track.pid().result)
 
@@ -99,8 +105,10 @@ class Track:
             t0err_col = pars._column("t0err")
             self.mid_t0err = [t0err_col[i] for i in mid]
             self.tandip = pars._column("tanDip")[first]
-            self.d0 = pars._column("d0")[first]
             self.rmax = pars._column("maxr")[first]
+            # as Track_t::D0Segment evaluates it for a LoopHelix: maxr - 2|radius|, which is
+            # |d0| (the sign of the fitted d0 is not kept)
+            self.d0 = self.rmax - 2.0 * abs(pars._column("rad")[first])
 
         calohit = track.calohit()
         self.cluster_e = float(calohit.edep) if int(calohit.did) >= 0 else -1.0
@@ -131,12 +139,17 @@ class Track:
 class Event:
     """Per-event quantities the cross-track and veto cuts need."""
 
-    __slots__ = ("tracks", "trigger", "crv_times", "has_calo_energy", "run", "subrun",
-                 "event")
+    __slots__ = ("tracks", "trigger", "apr", "cpr", "crv_times", "has_calo_energy", "ncalo",
+                 "is_offspill", "is_dio_like", "run", "subrun", "event")
 
-    def __init__(self, event):
+    def __init__(self, event, is_offspill: bool = False, is_dio_like: bool = False):
         self.tracks = [Track(t) for t in event.Tracks()]
-        self.trigger = any(event.trigger(name) for name in TRIGGERS)
+        self.cpr = bool(event.trigger(TRIGGERS[0]))
+        self.apr = bool(event.trigger(TRIGGERS[1]))
+        self.trigger = self.cpr or self.apr
+        self.ncalo = len(event.CaloClusters()) if event.has("caloclusters") else 0
+        # properties of the sample, not the event: the driver says what the dataset is
+        self.is_offspill, self.is_dio_like = bool(is_offspill), bool(is_dio_like)
         self.crv_times = ([float(c.time) for c in event.CrvCoincs()]
                           if event.has("crvcoincs") else [])
         self.has_calo_energy = (any(c.energyDep_ > 0 for c in event.CaloClusters())
@@ -218,12 +231,13 @@ BASIC_CUTS = [
 class SelectionSet:
     """A named, numbered list of cuts -- the key under which histograms are booked."""
 
-    __slots__ = ("set_id", "name", "cuts")
+    __slots__ = ("set_id", "name", "cuts", "hists")
 
-    def __init__(self, set_id: int, name: str, cuts: list):
+    def __init__(self, set_id: int, name: str, cuts: list, hists=("evt", "trk")):
         self.set_id = set_id
         self.name = name
         self.cuts = cuts
+        self.hists = tuple(hists)     # histogram types to write (python books evt and trk)
 
     @property
     def stages(self) -> list:
@@ -244,3 +258,125 @@ SELECTIONS = {
     75: SelectionSet(75, "signal selection", SIGNAL_CUTS),
     0:  SelectionSet(0, "p > 90 MeV/c", BASIC_CUTS),
 }
+
+
+# --------------------------------------------------------------------------------------
+# selection sets from a JSON config (schema mu2eevtana.selections/1)
+# --------------------------------------------------------------------------------------
+
+
+
+def _charge(t, e):
+    """Fit charge from the fit PDG ID, as ``Track_t::Charge`` (0 when unknown)."""
+    if t.pdg == 0:
+        return 0.0
+    kind = abs(t.pdg)
+    if kind in (11, 13, 15):
+        return 1.0 if t.pdg < 0 else -1.0
+    if kind in (211, 2212):
+        return -1.0 if t.pdg < 0 else 1.0
+    return 0.0
+
+
+def _front_pz(t):
+    return t.front_pz[0] if t.front_pz else 0.0
+
+
+def _upstream_veto(t, e):
+    """1 if a good upstream track makes t a reflection candidate (dt in [40, 110] ns)."""
+    for other in e.tracks:
+        if other.index == t.index or not other.is_good or _front_pz(other) >= 0.0:
+            continue
+        if 40.0 <= t.t0 - other.t0 <= 110.0:
+            return 1.0
+    return 0.0
+
+
+def _multi_trk(t, e):
+    """1 if another good downstream electron-like track is within 150 ns."""
+    for other in e.tracks:
+        if other.index == t.index or not other.is_good:
+            continue
+        if abs(other.pdg) == 11 and _front_pz(other) > 0.0 and not abs(t.t0 - other.t0) > 150.0:
+            return 1.0
+    return 0.0
+
+
+#: variable name -> accessor ``f(track, event)``; a list for a multi-valued variable.
+#: Must cover exactly the variables marked ``python`` in ``selection_config.VARIABLES``.
+PY_VARIABLES = {
+    "trk.p":            lambda t, e: t.p,
+    "trk.pt":           lambda t, e: t.front_pt,
+    "trk.pz":           lambda t, e: _front_pz(t),
+    "trk.t0":           lambda t, e: t.t0,
+    "trk.t0err":        lambda t, e: t.mid_t0err[0] if t.mid_t0err else -1.0,
+    "trk.charge":       _charge,
+    "trk.fit_pdg":      lambda t, e: t.pdg,
+    "trk.d0":           lambda t, e: t.d0,
+    "trk.rmax":         lambda t, e: t.rmax,
+    "trk.tdip":         lambda t, e: t.tandip,
+    "trk.cos_theta":    lambda t, e: t.front_cos,
+    "trk.nactive":      lambda t, e: t.nactive,
+    "trk.trkqual":      lambda t, e: t.trkqual,
+    "trk.pid":          lambda t, e: t.trkpid,
+    "trk.cluster_e":    lambda t, e: t.cluster_e,
+    "trk.ep":           lambda t, e: t.ep,
+    "trk.st_boundary":  lambda t, e: 1.0 if t.st_boundary else 0.0,
+    "trk.n_st_inter":   lambda t, e: t.nst,
+    "trk.opa_inter":    lambda t, e: 1.0 if t.opainter else 0.0,
+    "trk.tsda_inter":   lambda t, e: 1.0 if t.tsdainter else 0.0,
+    "trk.fitcon":       lambda t, e: t.fitcon,
+    "trk.upstream_veto": _upstream_veto,
+    "trk.multi_trk":    _multi_trk,
+    "crv.dt":           lambda t, e: [t.t0 - c for c in e.crv_times],
+    "evt.apr":          lambda t, e: 1.0 if e.apr else 0.0,
+    "evt.cpr":          lambda t, e: 1.0 if e.cpr else 0.0,
+    "evt.trigger":      lambda t, e: 1.0 if e.trigger else 0.0,
+    "evt.is_offspill":  lambda t, e: 1.0 if e.is_offspill else 0.0,
+    "evt.is_dio_like":  lambda t, e: 1.0 if e.is_dio_like else 0.0,
+    "evt.ntracks":      lambda t, e: len(e.tracks),
+    "evt.ncalo_clusters": lambda t, e: e.ncalo,
+    "evt.ncrv_clusters": lambda t, e: len(e.crv_times),
+}
+
+
+def _is_candidate(t, e):
+    """The tracks a configured set is evaluated on: good fits with a tracker-front segment,
+    an electron or positron hypothesis and a downstream first segment -- the candidate loop
+    of ``ConvAna::ProcessEvent``."""
+    return (t.is_good and bool(t.front_p) and t.front_p[0] > 0.0 and abs(t.pdg) == 11
+            and _front_pz(t) > 0.0)
+
+
+def _predicate(expr):
+    accessors = {name: PY_VARIABLES[name] for name in expr.variables()}
+
+    def predicate(t, e):
+        return expr.evaluate(lambda var: accessors[var.name](t, e))
+    return predicate
+
+
+def build_selection_sets(config, reserved=()) -> dict:
+    """Turn a loaded :class:`selection_config.SelectionConfig` into ``{id: SelectionSet}``.
+
+    Raises :class:`selection_config.UnsupportedVariableError` if a set uses a variable with
+    no python accessor, and :class:`selection_config.SelectionConfigError` if an id is in
+    ``reserved`` (the ids already booked, e.g. ``SELECTIONS``).
+    """
+    sets = {}
+    for definition in config:
+        if definition.id in reserved:
+            raise _cfg.SelectionConfigError(
+                f'Selection config {config.source}: id {definition.id} of "{definition.name}" '
+                f"collides with a built-in selection set")
+        missing = sorted(n for n in definition.variables() if n not in PY_VARIABLES)
+        if missing:
+            raise _cfg.UnsupportedVariableError(
+                f'set "{definition.name}" (id {definition.id}) uses variable(s) not supported '
+                f'in python: {", ".join(missing)}; use the C++ make_histograms for these')
+        cuts = [("candidate_track", _is_candidate)]
+        cuts += [(c.name, _predicate(c.expr)) for c in definition.cuts]
+        selection = SelectionSet(definition.id, definition.name, cuts)
+        selection.hists = tuple(definition.hists)
+        sets[definition.id] = selection
+    return sets

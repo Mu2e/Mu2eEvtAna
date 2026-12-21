@@ -104,6 +104,13 @@ namespace mu2eplot {
     TString        scale_symbol_ = ""; // if set and scale_ != 1, the label gains " [<symbol> = <scale_>]"
     Long64_t       n_expected_   = 0 ; // N(events) expected in the input sample; if > 0, corrects for unprocessed events
 
+    // Normalization from the file's Norm tree (see rate_from_norm): norm_ is then set by Plotter::init as
+    // norm_rate_ / N(gen) (or / livetime for kLivetime), scaled to the entries processed
+    bool           norm_from_file_ = false;
+    double         norm_rate_      = 1.   ;
+    double         norm_emin_      = 0.   ;
+    double         norm_emax_      = 1.   ;
+
     // Control-region shapes: read the histogram from set (selection + set_offset_) instead
     int            set_offset_        = 0    ;
     double         offset_scale_      = 1.   ; // applied only when the offset set is used
@@ -132,6 +139,14 @@ namespace mu2eplot {
 
     // Chainable setters
     Process_t& expected(Long64_t n)                    { n_expected_ = n; return *this; }
+    // Take N(generated) (cosmic rays, exposure kLivetime: the simulated livetime) from the Norm tree of the input file,
+    // which Mu2eEvtAna fills from the ntuples' subrun trees (MDC2025bi and later): norm_ = rate/N(gen), or rate/livetime
+    // with rate per second, for the entries processed. Replaces norm_ and mc_norm(), and is not combined with expected().
+    // init() fails when the count is unavailable (no subrun tree, off-spill cosmics for N(gen), samples without a livetime
+    // product) or the input may be missing events: use mc_norm() with a count you supply then.
+    Process_t& rate_from_norm(double rate, double emin = 0., double emax = 1.) {
+      norm_from_file_ = true; norm_rate_ = rate; norm_emin_ = emin; norm_emax_ = emax; return *this;
+    }
     Process_t& rate_scale(double s, TString sym = "")  { scale_ = s; if(sym != "") scale_symbol_ = sym; return *this; }
     Process_t& offset(int off, double s = 1., bool use_nominal_norm = false) {
       set_offset_ = off; offset_scale_ = s; offset_use_nominal_norm_ = use_nominal_norm; return *this;

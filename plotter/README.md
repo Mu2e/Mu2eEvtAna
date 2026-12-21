@@ -21,6 +21,7 @@ MC event stands for, and the plotter multiplies. Constants that several analyses
 | `examples/run1a/` | Run 1A μ⁻ → e⁻ and μ⁻ → e⁺ stack plots from the Mu2eEvtAna `ConvAna` outputs (see its README) |
 | `examples/run1b/` | Run 1B stack plots of the selection variables from the Mu2eEvtAna `Run1BAna` outputs (see its README) |
 | `test/test_plotter.C` | toy-file test of the normalization arithmetic and every drawing mode |
+| `test/test_norm_from_file.C` | toy-file test of `rate_from_norm` (N(gen) and livetime from the `Norm` tree) |
 
 Everything is in a namespace (`mu2eplot`, `mu2e_physics`), so the tool can be loaded next to an analysis' own code
 without name clashes.
@@ -73,6 +74,14 @@ norm_ × exposure(exposure_) × scale_ × N(expected)/N(seen)
   (cosmic rays), `kNEvents` (pileup-only samples), `kMuonStops`, and `kFixed` (data).
 - `scale_`: an extra factor, such as a signal branching ratio. If `scale_symbol_` is set, the legend
   shows `[<symbol> = <scale>]`. `set_signal_scale(R)` changes it for all signals, or for the named ones.
+- `rate_from_norm(rate)`: instead of `mc_norm(rate, ngen)`, take N(generated) (for `kLivetime` samples, the simulated cosmic
+  livetime, with `rate` per second) from the `Norm` tree, which Mu2eEvtAna fills from the ntuples' subrun trees
+  (MDC2025bi and later). The counts are summed over the Norm entries and scaled by `nseen/nntuple` when only part of
+  the entries was processed, so this replaces `.expected(n)` (using both is refused). Optional `emin`, `emax` as in
+  `mc_norm`. Nothing is estimated: `init()` fails, with a message, if the count is unavailable (`ngen_ok`/`live_ok` = 0:
+  no subrun tree such as MDC2025au, off-spill cosmics for N(gen), DIO for livetime, or a `Norm` tree from an older
+  Mu2eEvtAna) or the input may be missing events (`proc_ok` = 0; accept with `allow_missing_events_ = true`). Supply the
+  count with `mc_norm` in those cases.
 - `N(expected)/N(seen)`: set with `.expected(n)`. `N(seen)` is the sum of the `nseen` branch of the
   normalization tree (`Layout_t::norm_path_`).
 

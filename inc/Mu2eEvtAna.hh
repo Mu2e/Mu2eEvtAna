@@ -8,6 +8,7 @@
 // standard includes
 #include <vector>
 #include <utility>
+#include <set>
 #include <fstream>
 #include <iostream>
 #include <bitset>
@@ -84,8 +85,16 @@ namespace Mu2eEvtAna {
     virtual void BookHistograms(TDirectory* dir);
 
     int  AddFile(TString file_name, Long64_t max_entries = -1, Long64_t first_entry = 0);
+    // Add the counts in a file's EventNtuple/subrunNtuple (N(gen), N(processed), cosmic livetime) to the normalization
+    void AddSubRunCounts(TFile* file, Long64_t file_entries);
     void SetInput(TChain* tree) { ntuple_ = tree; }
     void SetName(TString name) { name_ = name; }
+    // Load JSON selection sets (see SelectionConfig); returns false (after printing why) if the file is invalid or the
+    // analyzer doesn't support configured selections. Call before Process().
+    virtual bool SetSelectionConfig(const char* path) {
+      printf("Mu2eEvtAna::%s: This analyzer does not support configured selection sets (%s)\n", __func__, path);
+      return false;
+    }
 
     virtual bool ProcessEvent();
     virtual void InitializeEvent();
@@ -289,19 +298,20 @@ namespace Mu2eEvtAna {
     TString         preselection_ = "";
 
     Long64_t        tree_entries_ = 0;
+    std::set<std::pair<int,int>> subruns_seen_; //(run, subrun) already counted, to catch a subrun repeated across files
+    // Running subrun counts over the files added (see AddSubRunCounts); the flags start true and only go false
+    Long64_t        sub_ngen_ = 0;
+    Long64_t        sub_nproc_ = 0;
+    Double_t        sub_live_ = 0.;
+    Long64_t        sub_entries_ = 0; //ntuple entries of the files added
+    int             sub_nfiles_ = 0;
+    bool            sub_ngen_ok_ = true;
+    bool            sub_proc_ok_ = true;
+    bool            sub_live_ok_ = true;
 
-    // Per input file: entries and simulated cosmic-ray livetime [s], recorded by AddFile() in chain order. The livetime
-    // is the sum of the SubRun cosmicLivetime values stored in the file (EventNtuple/subrunNtuple tree, or the one-bin
-    // EventNtuple/cosmic_livetime histogram if the tree lacks the branch); 0 for files without cosmic livetime information.
-    // It is as stored: samples resampled before Offline v13_36_00 (e.g. dts.mu2e.CosmicSignal.MDC2025ap and its
-    // descendants) under-report it by a factor 1.2891, a correction applied by the user, not here.
-    struct FileInfo_t {
-      Long64_t entries  = 0;
-      Double_t livetime = 0.;
-    };
-    std::vector<FileInfo_t> file_info_;
-    static FileInfo_t ReadFileInfo(TFile* file, Long64_t entries);
-    Double_t RangeLivetime(Long64_t first, Long64_t max_entry) const; // livetime of the chain entries [first, max_entry)
+    // The cosmic livetime is as stored in the ntuples: samples resampled before Offline v13_36_00 (e.g.
+    // dts.mu2e.CosmicSignal.MDC2025ap and its descendants) under-report it by a factor 1.2891, a correction
+    // applied by the user, not here.
 
     // evtwt branch buffer, laid out as EventNtuple's EventWeightInfo (the count, then one float per EventWeight module).
     // The leaf names follow the input's EventWeight module labels, so leaves are looked up by name in each input tree.

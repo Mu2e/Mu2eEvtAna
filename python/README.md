@@ -10,7 +10,7 @@ Ana/
     trk_75/  evt_75/      # signal selection
     trk_0/   evt_0/       # p > 90 MeV/c
   data/
-    Norm                  # TTree: ngen, nntuple, nseen, naccept, nneg
+    Norm                  # TTree: ngen, nntuple, nseen, npresel, naccept, nneg, nproc, proc_ok, ngen_ok, livetime, live_ok
 ```
 
 Histogram names and binning are those of `Mu2eEvtAna::BookTrackHist`, so the existing
@@ -22,7 +22,7 @@ plotting macros read it unchanged — `make_plots.C` builds
 ```bash
 source /cvmfs/mu2e.opensciencegrid.org/setupmu2e-art.sh
 pyenv rootana 2.5.0
-export PYTHONPATH=/exp/mu2e/app/users/mmackenz/main/pyevtana:$PYTHONPATH
+export PYTHONPATH=<pyevtana checkout>:$PYTHONPATH
 ```
 
 ## Use
@@ -36,12 +36,13 @@ python3 make_histograms.py cele1b1s5r0100 --jobs 10 --split-files  # per-worker 
 
 Output goes to `Mu2eEvtAna/hist/<key>.hist.root` unless `--output` says otherwise.
 
-## The four pieces
+## The pieces
 
 | file | what it holds |
 |---|---|
 | `datasets.py` | dataset key -> full name, mirroring `scripts/datasets.C`; the file list is `file_lists/<full_name>.files` |
 | `selections.py` | selection sets keyed by set ID, and the per-track quantities they need |
+| `selection_config.py` | parser and validator for JSON selection sets (`mu2eevtana.selections/1`) and the variable table; no ROOT needed |
 | `histograms.py` | the histogram books, one per set ID, plus the `Norm` tree |
 | `make_histograms.py` | the driver: resolve a dataset, run N workers, merge, write, print the cut flow |
 
@@ -57,6 +58,15 @@ Keyed by the set ID that names the output directory, as `Mu2eEvtAna::BookHistogr
   more, for looking at the spectrum before the ID cuts bite.
 
 Adding a set is one entry in `SELECTIONS`; its histograms and directories follow.
+
+Sets can also come from a JSON file, the same one the C++ `ConvAna` reads (see the top-level
+README, "Configurable selection sets"): `--selections config.json` adds them, with their control
+regions, to the built-in sets. `selection_config.py` validates the file and builds the set
+definitions, and `selections.build_selection_sets` maps each variable name to an accessor on
+`Track` / `Event` (`PY_VARIABLES`). Variables without an accessor raise `UnsupportedVariableError`;
+the table in `selection_config.VARIABLES` marks which those are. `--offspill` and `--dio-like`
+set the sample flags `evt.is_offspill` and `evt.is_dio_like`. Only `evt` and `trk` histograms are
+booked. `make_histograms.py` also accepts a `.root` file or a file list in place of a dataset key.
 
 ### Histograms
 
@@ -74,20 +84,21 @@ Momentum and the fit parameters are taken at `TT_Front`, matching `Track_t::PFro
 
 | branch | meaning | here |
 |---|---|---|
-| `ngen` | N(generated events) | from the dataset table, not the ntuple |
+| `ngen` | N(generated events) | exact from the subrun tree when available (`ngen_ok` = 1), else the dataset-table estimate |
 | `nntuple` | N(events in the input ntuple) | entries in the files read |
 | `nseen` | N(processed events) | equals `nntuple`; every entry is read |
 | `naccept` | N(accepted events) | events with >= 1 track surviving set `PRIMARY_SET` (75) |
 | `nneg` | N(negative weight events) | 0 — no weights are applied yet |
 
-`ngen` improves on the `FIXME` in `Mu2eEvtAna.cc`, which falls back to the entry count: it
-is taken from `datasets.py`'s generated-event count. When only part of the file list is
-processed (`--max-files`) it is **scaled** by the fraction of ntuple events seen, and the
-scaling is printed so it is not mistaken for an exact count.
+`ngen`, `nproc` and `livetime` come from the input files' subrun trees (`histograms.subrun_counts`; same rules as
+`Mu2eEvtAna::AddSubRunCounts`, see the top-level README). When a file has no subrun tree, `ngen_ok` is 0 and `ngen` falls
+back to `datasets.py`'s generated-event count, **scaled** by the fraction of ntuple events seen when only part of the file
+list is processed (`--max-files`); the scaling is printed so it is not mistaken for an exact count.
 
 With `--split-files` each worker writes its own `Norm` entry and `hadd` concatenates them,
 so the merged tree holds one entry per worker and the totals are the sums — the same shape
-`Mu2eEvtAna` produces when its jobs are merged.
+`Mu2eEvtAna` produces when its jobs are merged. The subrun counts cover the whole file list (a file can span
+several workers), so after the merge the Norm tree is replaced by one summed entry that carries them.
 
 ### Parallel processing and merging
 

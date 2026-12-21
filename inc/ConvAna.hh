@@ -22,6 +22,7 @@
 #include "Mu2eEvtAna/inc/CutID.hh"
 #include "Mu2eEvtAna/inc/CutFlow.hh"
 #include "Mu2eEvtAna/inc/NMinusOne.hh"
+#include "Mu2eEvtAna/inc/SelectionConfig.hh"
 
 using namespace mu2e;
 namespace Mu2eEvtAna {
@@ -54,6 +55,9 @@ namespace Mu2eEvtAna {
     ~ConvAna() {};
 
     void InitHistSelections() override;
+    bool SetSelectionConfig(const char* path) override; // JSON selection sets, see SelectionConfig
+    void BookConfiguredSets();                          // called by InitHistSelections
+    void FillConfiguredSets();                          // fill the configured sets the current track_ passes
     void BookSystematicHist(SysHist_t* Hist, const char* Folder);
     void BookHistograms(TDirectory* dir) override;
     void FillSystematicHist(SysHist_t* Hist);
@@ -112,6 +116,8 @@ namespace Mu2eEvtAna {
     NMinusOne          nm1_run1a_                       ; // N-1 efficiencies, Run 1A paper selection
 
     Dataset_t          dataset_ = kUnknown              ; // input sample type
+    SelectionConfig    selection_config_                ; // configured selection sets (empty unless SetSelectionConfig was called)
+    bool               use_selection_config_ = false    ;
     // Candidate tracks must come from the event primary (the track's main MC particle is the primary or a descendant):
     // set for simulated samples with a primary, not for pileup-only (NoPrimary) samples, cosmics, the ensembles, or inputs
     // without track MC info. Pileup tracks of a primary sample would otherwise carry its weight, e.g. the flat photon
