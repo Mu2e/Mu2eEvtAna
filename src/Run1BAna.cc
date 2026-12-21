@@ -162,7 +162,7 @@ namespace Mu2eEvtAna {
       if(!ntuple_->FindBranch(kEvtWtBranch))
         throw std::runtime_error(Form("Run1BAna::%s: %s needs the pion survival weight, but the ntuple has no %s branch",
                                       __func__, name_.Data(), kEvtWtBranch));
-      ntuple_->SetBranchAddress(kEvtWtBranch, &evtwt_);
+      ntuple_->SetBranchAddress(kEvtWtBranch, &evtwt_); // same buffer as the base class's FamilySplit weight
       printf("Run1BAna::%s: Weighting %s by the pion survival probability (%s%s)\n", __func__, name_.Data(), kEvtWtBranch, kRPCWeightLeaf);
     }
     return 0;
@@ -214,12 +214,7 @@ namespace Mu2eEvtAna {
       TTree* tree = ntuple_->GetTree();
       if(tree != wt_tree_) {
         wt_tree_  = tree;
-        wt_index_ = -1;
-        TBranch* branch = (tree) ? tree->GetBranch(kEvtWtBranch) : nullptr;
-        TObjArray* leaves = (branch) ? branch->GetListOfLeaves() : nullptr;
-        for(int ileaf = 1; leaves && ileaf < leaves->GetEntries(); ++ileaf) { // leaf 0 is the weight count
-          if(TString(leaves->At(ileaf)->GetName()) == kRPCWeightLeaf) { wt_index_ = ileaf - 1; break; }
-        }
+        wt_index_ = FindEvtWtLeaf(tree, kRPCWeightLeaf);
         if(wt_index_ < 0 || wt_index_ >= EvtWt_t::kMaxWeights)
           throw std::runtime_error(Form("Run1BAna::%s: No %s%s weight in %s", __func__, kEvtWtBranch, kRPCWeightLeaf,
                                         (ntuple_->GetCurrentFile()) ? ntuple_->GetCurrentFile()->GetName() : "the input"));

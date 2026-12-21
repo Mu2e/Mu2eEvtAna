@@ -16,6 +16,7 @@ namespace Mu2eEvtAna {
     Long64_t npresel_ = 0; //N(entries passing the preselection, i.e. actually read and processed; = nseen_ without one)
     Long64_t naccept_ = 0; //N(accepted events)
     Long64_t nneg_    = 0; //N(negative weight events)
+    Double_t livetime_ = 0.; // simulated cosmic-ray livetime [s] of the processed entries (0 without cosmic livetime info)
   };
 }
 #endif

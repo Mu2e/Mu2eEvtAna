@@ -1,3 +1,4 @@
+#include <cmath>
 #include "Mu2eEvtAna/inc/Mu2eEvtAna.hh"
 
 #include "TEnv.h"
@@ -54,6 +55,13 @@ namespace Mu2eEvtAna {
     if (file_name.EndsWith(".root")) { // assume it's a single file FIXME: Allow for wildcards
       ntuple_->Add(file_name.Data());
       tree_entries_ = ntuple_->GetEntries();
+      TFile* f = TFile::Open(file_name, "READ");
+      if(f) {
+        file_info_.push_back(ReadFileInfo(f, tree_entries_));
+        f->Close();
+      } else {
+        file_info_.push_back(FileInfo_t()); // unreadable: no livetime
+      }
     } else { // assume it's a file list
       std::ifstream filelist(file_name.Data());
       if (filelist.is_open()) {
@@ -83,12 +91,16 @@ namespace Mu2eEvtAna {
           TFile* f = TFile::Open(line_t, "READ");
           if(f) {
             TTree* t = (TTree*) f->Get("EventNtuple/ntuple");
-            if(t) accumulated_entries += t->GetEntriesFast();
-            else {
+            if(t) {
+              accumulated_entries += t->GetEntriesFast();
+              file_info_.push_back(ReadFileInfo(f, t->GetEntriesFast()));
+            } else {
+              file_info_.push_back(FileInfo_t());
               printf("%s: Error! Unable to retrieve the ntuple from %s\n", __func__, line_t.Data());
             }
             f->Close();
           } else {
+            file_info_.push_back(FileInfo_t());
             printf("%s: Error! Unable to open file %s\n", __func__, line_t.Data());
           }
           if(max_entries > 0 && accumulated_entries > max_entries + first_entry) {
@@ -105,6 +117,65 @@ namespace Mu2eEvtAna {
     }
     if(verbose_ > -1) printf("\n");
     return 0;
+  }
+
+  //------------------------------------------------------------------------------------
+  // Entries and cosmic livetime of an input file. Newer EventNtuple files carry the SubRun cosmicLivetime in the
+  // EventNtuple/subrunNtuple tree (one entry per SubRun), and the file total in the EventNtuple/cosmic_livetime histogram.
+  // Files without either have livetime 0.
+  Mu2eEvtAna::FileInfo_t Mu2eEvtAna::ReadFileInfo(TFile* file, Long64_t entries) {
+    FileInfo_t info;
+    info.entries = entries;
+    if(!file) return info;
+    TTree* subruns = (TTree*) file->Get("EventNtuple/subrunNtuple");
+    if(subruns && subruns->GetBranch("cosmicLivetime")) {
+      Float_t livetime = 0.f;
+      subruns->SetBranchAddress("cosmicLivetime", &livetime);
+      const Long64_t n = subruns->GetEntries();
+      for(Long64_t i = 0; i < n; ++i) {
+        subruns->GetEntry(i);
+        info.livetime += livetime;
+      }
+    } else {
+      TH1* hist = (TH1*) file->Get("EventNtuple/cosmic_livetime");
+      if(hist) info.livetime = hist->GetBinContent(1);
+    }
+    return info;
+  }
+
+  //------------------------------------------------------------------------------------
+  // Livetime of the chain entries [first, max_entry): each file contributes its livetime in proportion to the fraction
+  // of its entries in the range, so a full run counts every file exactly once. A file without entries counts fully if
+  // its (empty) position is in the range.
+  Double_t Mu2eEvtAna::RangeLivetime(Long64_t first, Long64_t max_entry) const {
+    Long64_t total = 0;
+    for(const auto& info : file_info_) total += info.entries;
+    Double_t livetime = 0.;
+    Long64_t offset = 0;
+    for(const auto& info : file_info_) {
+      if(info.entries > 0) {
+        const Long64_t overlap = std::min(offset + info.entries, max_entry) - std::max(offset, first);
+        if(overlap > 0) livetime += info.livetime * overlap / info.entries;
+      } else if((offset >= first && offset < max_entry) || (offset == max_entry && max_entry == total)) {
+        livetime += info.livetime;
+      }
+      offset += info.entries;
+    }
+    return livetime;
+  }
+
+  //------------------------------------------------------------------------------------
+  // Index into evtwt_.weights of the named EventWeight leaf in the tree, or -1 if the tree doesn't have it
+  int Mu2eEvtAna::FindEvtWtLeaf(TTree* tree, const char* leaf) {
+    TBranch* branch = (tree) ? tree->GetBranch(kEvtWtBranch) : nullptr;
+    TObjArray* leaves = (branch) ? branch->GetListOfLeaves() : nullptr;
+    for(int ileaf = 1; leaves && ileaf < leaves->GetEntries(); ++ileaf) { // leaf 0 is the weight count
+      if(TString(leaves->At(ileaf)->GetName()) == leaf) {
+        const int index = ileaf - 1;
+        return (index < EvtWt_t::kMaxWeights) ? index : -1;
+      }
+    }
+    return -1;
   }
 
   //------------------------------------------------------------------------------------
@@ -136,6 +207,16 @@ namespace Mu2eEvtAna {
 
 
     trigger_.trig_ = &(event_->trigger);
+
+    // FamilySplit weight of cosmic samples made with FamilySplitSource: it can be negative, and those events are kept
+    family_split_weight_ = false;
+    family_split_tree_   = nullptr;
+    family_split_index_  = -1;
+    if(ntuple_->LoadTree(0) >= 0 && FindEvtWtLeaf(ntuple_->GetTree(), kFamilySplitLeaf) >= 0) {
+      ntuple_->SetBranchAddress(kEvtWtBranch, &evtwt_);
+      family_split_weight_ = true;
+      printf("Mu2eEvtAna::%s: Applying the %s%s weight (can be negative) to %s\n", __func__, kEvtWtBranch, kFamilySplitLeaf, name_.Data());
+    }
 
     InitializeBeamWeight();
 
@@ -1100,31 +1181,20 @@ namespace Mu2eEvtAna {
       Tree->trk_crv_sector = (raw_stub) ? raw_stub->SectorType() : -1;
 
       // Upstream and Multi-track associations
-      float min_multitrk_dt(-10000.f), min_upstream_dt(-10000.f);
       int n_upstream_refl = 0;
       for(int i = 0; i < evt_.ntracks_; ++i) {
         if(&tracks_[i] == &(*Track)) continue; // skip this track
         const auto alt_trk = &tracks_[i];
         if(!alt_trk->IsGood()) continue; // if not a properly fit track, skip it
 
-        // Multi-track candidates
-        if(std::abs(alt_trk->FitPDG()) == std::abs(Track->FitPDG()) && alt_trk->PZFront() > 0.f) { // downstream same-type track
-          const float dt = Track->TFront() - alt_trk->TFront();
-          if(std::fabs(dt) < std::fabs(min_multitrk_dt)) min_multitrk_dt = dt;
-        }
-
-        // potential upstream partners
+        // Potential upstream partners
         if(alt_trk->PZFront() < 0.f) { // reflection candidates (ConvAna upstream veto window)
           const float dt = Track->TFront() - alt_trk->TFront();
           if(dt >= 40.f && dt <= 110.f) ++n_upstream_refl;
         }
-        if(alt_trk->PZFront() < 0.f && alt_trk->TFront() < Track->TFront() - 25.f) {
-          const float dt = Track->TFront() - alt_trk->TFront();
-          if(std::fabs(dt) < std::fabs(min_upstream_dt)) min_upstream_dt = dt;
-        }
       }
-      Tree->trk_multitrk_dt = min_multitrk_dt;
-      Tree->trk_upstream_dt = min_upstream_dt;
+      Tree->trk_multitrk_dt = Track->min_multitrk_dt_;
+      Tree->trk_upstream_dt = Track->min_upstream_dt_;
       Tree->trk_upstream_refl = n_upstream_refl;
     }
 
@@ -1167,6 +1237,7 @@ namespace Mu2eEvtAna {
     tnorm_->Branch("npresel", &norm_.npresel_);
     tnorm_->Branch("naccept", &norm_.naccept_);
     tnorm_->Branch("nneg"   , &norm_.nneg_   );
+    tnorm_->Branch("livetime", &norm_.livetime_);
 
     // Initialize histograms
     hist_dir_->cd();
@@ -1369,6 +1440,29 @@ namespace Mu2eEvtAna {
       }
       de->upstream_ = match;
 
+      // Upstream and Multi-track timing associations
+      float min_multitrk_dt(-10000.f), min_upstream_dt(-10000.f);
+      for(int i = 0; i < evt_.ntracks_; ++i) {
+        if(&tracks_[i] == &(*de)) continue; // skip this track
+        const auto alt_trk = &tracks_[i];
+        if(!alt_trk->IsGood()) continue; // if not a properly fit track, skip it
+
+        // Multi-track candidates
+        if(std::abs(alt_trk->FitPDG()) == std::abs(de->FitPDG()) && alt_trk->PZFront() > 0.f) { // downstream same-type track
+          const float dt = de->TFront() - alt_trk->TFront();
+          if(std::fabs(dt) < std::fabs(min_multitrk_dt)) min_multitrk_dt = dt;
+        }
+
+        // potential upstream partners
+        if(alt_trk->PZFront() < 0.f && alt_trk->TFront() < de->TFront() - 25.f) {
+          const float dt = de->TFront() - alt_trk->TFront();
+          if(std::fabs(dt) < std::fabs(min_upstream_dt)) min_upstream_dt = dt;
+        }
+      }
+      de->min_multitrk_dt_ = min_multitrk_dt;
+      de->min_upstream_dt_ = min_upstream_dt;
+
+
       // Set track ID info after CRV cluster and upstream track matching
       SetTrackIDs(de);
     }
@@ -1394,11 +1488,27 @@ namespace Mu2eEvtAna {
       evt.pb_time_  = event_->evtinfomc->pbtime  ;
       if(beam_weight_.Active()) evt.weight_ *= beam_weight_.Weight(evt.inst_lum_, beam_scales_with_pot_);
     }
+    if(family_split_weight_) {
+      // Find the leaf in each input tree: every tree must have it if the first one does
+      TTree* tree = ntuple_->GetTree();
+      if(tree != family_split_tree_) {
+        family_split_tree_  = tree;
+        family_split_index_ = FindEvtWtLeaf(tree, kFamilySplitLeaf);
+        if(family_split_index_ < 0)
+          throw std::runtime_error(Form("Mu2eEvtAna::%s: No %s%s weight in %s, but the first input has it", __func__, kEvtWtBranch,
+                                        kFamilySplitLeaf, (ntuple_->GetCurrentFile()) ? ntuple_->GetCurrentFile()->GetName() : "the input"));
+      }
+      const float w = evtwt_.weights[family_split_index_];
+      if(!std::isfinite(w))
+        throw std::runtime_error(Form("Mu2eEvtAna::%s: Non-finite %s weight %g in event %i:%i:%i", __func__, kFamilySplitLeaf, w,
+                                      evt.run_, evt.subrun_, evt.event_));
+      evt.weight_ *= w;
+    }
     if(event_->hitcount) {
       evt.ndigis_   = event_->hitcount->nsd;
     }
-    evt.passed_apr_ = trigger_.FiredAPR();
-    evt.passed_cpr_ = trigger_.FiredCPR();
+    evt.passed_apr_ = trigger_.FiredAPR(base_trigger_);
+    evt.passed_cpr_ = trigger_.FiredCPR(base_trigger_);
   }
 
   //------------------------------------------------------------------------------------
@@ -1685,6 +1795,7 @@ namespace Mu2eEvtAna {
       watch_->SetTime("Initialize");
       InitializeEvent();
       watch_->StopTime("Initialize");
+      if(evt_.weight_ < 0.) ++nnegative; // counted after the analyzer's weights are applied
 
       // Decide whether or not to accept the event
       watch_->SetTime("ProcessEvent");
@@ -1708,6 +1819,7 @@ namespace Mu2eEvtAna {
     norm_.npresel_ = nseen;
     norm_.naccept_ = naccepted;
     norm_.nneg_    = nnegative;
+    norm_.livetime_ = RangeLivetime(first, max_entry); // as stored in the files, see FileInfo_t
     tnorm_->Fill();
 
     // Close output structures and report results
@@ -1722,6 +1834,8 @@ namespace Mu2eEvtAna {
     fout_->Write();
     fout_->Close();
 
+    if(verbose_ > -2) printf("Mu2eEvtAna::%s: Cosmic livetime of the processed entries: %.6g s (0 = none in the input); N(negative weight) = %lld\n",
+                             __func__, norm_.livetime_, nnegative);
     if(verbose_ > -2) printf("Mu2eEvtAna::%s: Processed %8lld events, accepted %8lld (%6.2f%%)\n", __func__, nseen, naccepted,
                              naccepted*100./((nseen <= 0) ? 1 : nseen));
 
