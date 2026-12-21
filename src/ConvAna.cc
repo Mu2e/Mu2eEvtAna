@@ -327,8 +327,9 @@ namespace Mu2eEvtAna {
   int ConvAna::InitializeInput() {
     Mu2eEvtAna::InitializeInput();
     InitDataset();
-    // Pion survival weight of RPC samples (internal and external): required, an ntuple without it is an error
-    InitRPCWeight(dataset_ == kRPCE || dataset_ == kRPCI, kRPCWeightLeaf);
+    // Pion survival weight of non-Physical RPC samples (none for Physical ones, decided from the input file names, an
+    // error if they can't tell): required, an ntuple without it is an error
+    InitRPCWeight(dataset_ == kRPCE || dataset_ == kRPCI, kRPCWeightLeaf, true);
     return 0;
   }
 

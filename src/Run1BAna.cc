@@ -155,7 +155,7 @@ namespace Mu2eEvtAna {
     }
 
     // Pion survival weights for RPC samples generated with pion decay off
-    InitRPCWeight(name_.Contains("rpce") || name_.Contains("rpci"), kRPCWeightLeaf);
+    InitRPCWeight(name_.Contains("rpce") || name_.Contains("rpci"), kRPCWeightLeaf, false); // unidentified file names: non-Physical, as before
     return 0;
   }
 

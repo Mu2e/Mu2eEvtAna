@@ -66,7 +66,7 @@ root.exe -q -b 'Mu2eEvtAna/scripts/make_histograms.C(1, "my_files.txt", 1, "run1
 | Function | Class | Purpose |
 |---|---|---|
 | `mu2e_ana` | `Mu2eEvtAna` | Base event, track, calorimeter, and CRV histograms |
-| `cnv_ana` | `ConvAna` | Conversion-electron/positron selections (Run 1A); applies the RPC pion survival weight |
+| `cnv_ana` | `ConvAna` | Conversion-electron/positron selections (Run 1A); applies the pion survival weight to non-Physical RPC samples |
 | `rmc_ana` | `RMCAna` | RMC selections |
 | `run1b_ana` | `Run1BAna` | Run 1B (field-off) calorimeter selections: RMC, RPC, CE, protons |
 
@@ -82,18 +82,20 @@ Other packages register their own analyzers with `RegisterAnalyzer(function, cla
 
 It stops with an error when an ntuple lacks the information a weight or veto needs.
 
-**RPC pion survival weight.** Samples of radiative pion capture are generated with the pion decay off, so each event carries
-its survival probability, exp(-pion proper time) in [0, 1], as a leaf of the ntuple's `evtwt.` branch. `Mu2eEvtAna::InitRPCWeight()`
-/ `ApplyRPCWeight()` (shared by `Run1BAna` and `ConvAna`) multiply the histogram fill weight by it for the RPC internal and
-external samples (name tags `rpce`/`rpci`; `ConvAna` also matches `RPCExternal`/`RPCInternal` in the dataset name):
-- `ConvAna` (Run 1A `RPC*PhysicalMix1BB` samples, MDC2025bi): leaf `evtwt.StopSelector`. In these samples the `generate`
-  (RPCGun) weight is 1: the pion decay is applied by the `StopSelection` filter.
-- `Run1BAna`: leaf `evtwt.generate`.
-
-An RPC ntuple without the branch or leaf, or an event with a weight outside [0, 1], is an error: no average or default weight
-is ever substituted. The `Norm` tree counts (`ngen`, `nseen`, ...) stay unweighted. With the weight applied, the expected rate
-is `N_gen`-normalized with **pion stops per POT x RPC branching fraction** and **no average survival factor**: the weights
-already carry the survival probability, so the weighted histogram integral is the surviving-pion yield per generated event.
+**RPC pion survival weight.** Only *non-Physical* RPC samples (`RPC{External,Internal}Mix1BB*`, RPCGun with the pion decay off)
+carry the pion survival probability, exp(-pion proper time) in [0, 1], as a per-event weight: leaf `evtwt.generate`.
+`Mu2eEvtAna::InitRPCWeight()` / `ApplyRPCWeight()` (shared by `Run1BAna` and `ConvAna`) multiply the histogram fill weight by it.
+*Physical* RPC samples (`RPC{External,Internal}Physical*`, e.g. the Run 1A `RPC*PhysicalMix1BB` datasets) get **no** per-event
+weight: their pion stops are accepted/rejected on the lifetime weight (`PhysicalPionStops.fcl`) and the generator decays the
+pion, so the survival is already in the event selection. Their stored `evtwt.StopSelector` is informational, and applying it
+would double count. The normalization of Physical samples is the analysis' job.
+- Physical or not is read from the input file names (`Physical` in the name). `ConvAna` stops with an error if the names are
+  neither `RPCExternal*` nor `RPCInternal*`; `Run1BAna` treats unidentified names as non-Physical.
+- The analyzer prints which case applies for each RPC input.
+- A non-Physical RPC ntuple without the `evtwt.` branch or `generate` leaf, or an event with a weight outside [0, 1], is an
+  error: no average or default weight is ever substituted. The `Norm` tree counts (`ngen`, `nseen`, ...) stay unweighted.
+- Rate for non-Physical samples: **pion stops per POT x RPC branching fraction**, with **no average survival factor**: the
+  weights already carry the survival probability.
 
 ### Output layout
 

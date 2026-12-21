@@ -130,18 +130,37 @@ namespace Mu2eEvtAna {
     return -1;
   }
 
-  // Enable the pion survival weight (evtwt leaf `leaf`) for an RPC sample, or disable it
-  void Mu2eEvtAna::InitRPCWeight(bool enable, const char* leaf) {
-    rpc_weight_      = enable;
+  // Enable the pion survival weight (evtwt leaf `leaf`) for a non-Physical RPC sample. Physical RPC samples (decided from
+  // the input file names) and non-RPC samples get none.
+  void Mu2eEvtAna::InitRPCWeight(bool is_rpc, const char* leaf, bool strict) {
+    rpc_weight_      = false;
     rpc_weight_leaf_ = leaf;
     wt_tree_         = nullptr;
     wt_index_        = -1;
-    if(!rpc_weight_) return;
+    if(!is_rpc) return;
+    int n_physical = 0, n_nonphysical = 0, n_unknown = 0;
+    TObjArray* files = ntuple_->GetListOfFiles();
+    for(int i = 0; files && i < files->GetEntries(); ++i) {
+      const TString f = files->At(i)->GetTitle();
+      if(f.Contains("Physical")) ++n_physical;
+      else if(f.Contains("RPCExternal") || f.Contains("RPCInternal")) ++n_nonphysical;
+      else ++n_unknown;
+    }
+    if(n_physical > 0 && (n_nonphysical > 0 || n_unknown > 0))
+      throw std::runtime_error(Form("Mu2eEvtAna::%s: %s mixes Physical and non-Physical/unidentified RPC input files", __func__, name_.Data()));
+    if(n_physical > 0) {
+      printf("Mu2eEvtAna::%s: %s is a Physical RPC sample: survival is in the stop selection, no per-event pion survival weight\n", __func__, name_.Data());
+      return;
+    }
+    if(n_unknown > 0 && strict)
+      throw std::runtime_error(Form("Mu2eEvtAna::%s: Can't tell whether %s is a Physical RPC sample from its input file names "
+                                    "(expected RPCExternal/RPCInternal[Physical] in the names)", __func__, name_.Data()));
+    rpc_weight_ = true;
     if(!ntuple_->FindBranch(kEvtWtBranch))
       throw std::runtime_error(Form("Mu2eEvtAna::%s: %s needs the pion survival weight, but the ntuple has no %s branch",
                                     __func__, name_.Data(), kEvtWtBranch));
     ntuple_->SetBranchAddress(kEvtWtBranch, &evtwt_); // same buffer as the FamilySplit weight
-    printf("Mu2eEvtAna::%s: Weighting %s by the pion survival probability (%s%s)\n", __func__, name_.Data(), kEvtWtBranch, rpc_weight_leaf_);
+    printf("Mu2eEvtAna::%s: %s is a non-Physical RPC sample: weighting by the pion survival probability (%s%s)\n", __func__, name_.Data(), kEvtWtBranch, rpc_weight_leaf_);
   }
 
   // Multiply the event weight by the pion survival probability of the RPC sample
