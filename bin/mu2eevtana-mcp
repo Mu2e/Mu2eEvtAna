@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Entry point of the Mu2eEvtAna MCP server (stdio). Put this file in .mcp.json or Mu2eBO's kits.toml.
+
+It finds the package from its own location (a work-area clone or a read-only musing install alike), needs only the Python
+standard library (>= 3.9), and never writes under the package root. See docs/mcp.md.
+"""
+import os
+import sys
+
+sys.dont_write_bytecode = True      # the package root may be read-only (cvmfs)
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "python"))
+
+from evtana_mcp.tools import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())
