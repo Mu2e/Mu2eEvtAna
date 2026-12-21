@@ -55,8 +55,11 @@ root.exe -q -b 'Mu2eEvtAna/scripts/make_histograms.C(1, "my_files.txt", 1, "run1
   sub-commands started for threads/processes) is taken from the environment variable `MU2EEVTANA_DIR` (a Mu2eEvtAna
   directory) if set, else from the directory of the macro being run, else from `${MUSE_WORK_DIR}/Mu2eEvtAna`.
   Nothing is written under the package root: outputs, `log/`, `temp/` and `output/` go to the current directory.
-  (The compiled analyzers still read the MVA weights from `${MUSE_WORK_DIR}/Mu2eEvtAna/data`, or from the current
-  directory if that is unset.)
+  The compiled analyzers locate the MVA weights (`data/*_MLP.weights.xml`) with `Mu2eEvtAna::DataFilePath()`
+  (`inc/DataFilePath.hh`), independent of `${MUSE_WORK_DIR}`: first `${MU2EEVTANA_DIR}/data/<file>`, then
+  `mu2e::ConfigFileLookupPolicy` on `Mu2eEvtAna/data/<file>` (the `MU2E_SEARCH_PATH` set by muse: work area, backing
+  and musing sources), then the old `${MUSE_WORK_DIR}/Mu2eEvtAna/data` (or `./Mu2eEvtAna/data`). If none has the file,
+  booking fails with an error listing every location tried.
 
 ### Analyzers
 

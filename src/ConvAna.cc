@@ -1,4 +1,5 @@
 #include "Mu2eEvtAna/inc/ConvAna.hh"
+#include "Mu2eEvtAna/inc/DataFilePath.hh"
 
 using namespace mu2e;
 namespace Mu2eEvtAna {
@@ -19,7 +20,7 @@ namespace Mu2eEvtAna {
       trkqual_ = new TMVA::Reader("!Color:!Silent");
       MVATools::InitializeVariables(*trkqual_, "TrkQual", tree_, trkqual_version_);
       try {
-        trkqual_->BookMVA("TrkQual", MVAFilePath() + "/Mu2eEvtAna/data/trkqual_MLP.weights.xml");
+        trkqual_->BookMVA("TrkQual", DataFilePath("data/trkqual_MLP.weights.xml", MVAFilePath().Data()));
       } catch(const std::runtime_error& e) {
         std::cerr << "Error booking TrkQual! " << e.what() << std::endl;
         delete trkqual_;
@@ -29,7 +30,7 @@ namespace Mu2eEvtAna {
       try {
         pid_ = new TMVA::Reader("!Color:!Silent");
         MVATools::InitializeVariables(*pid_, "PID", tree_, pid_version_);
-        pid_->BookMVA("PID", MVAFilePath() + "/Mu2eEvtAna/data/pid_MLP.weights.xml");
+        pid_->BookMVA("PID", DataFilePath("data/pid_MLP.weights.xml", MVAFilePath().Data()));
       } catch(const std::runtime_error& e) {
         std::cerr << "Error booking PID! " << e.what() << std::endl;
         delete pid_;
@@ -39,7 +40,7 @@ namespace Mu2eEvtAna {
       try {
         trkpid_ = new TMVA::Reader("!Color:!Silent");
         MVATools::InitializeVariables(*trkpid_, "TrkPID", tree_, trkpid_version_);
-        trkpid_->BookMVA("TrkPID", MVAFilePath() + "/Mu2eEvtAna/data/trkpid_MLP.weights.xml");
+        trkpid_->BookMVA("TrkPID", DataFilePath("data/trkpid_MLP.weights.xml", MVAFilePath().Data()));
       } catch(const std::runtime_error& e) {
         std::cerr << "Error booking TrkPID! " << e.what() << std::endl;
         delete trkpid_;
@@ -49,7 +50,7 @@ namespace Mu2eEvtAna {
       try {
         cosmic_id_ = new TMVA::Reader("!Color:!Silent");
         MVATools::InitializeVariables(*cosmic_id_, "CosmicID", tree_, cosmic_id_version_);
-        cosmic_id_->BookMVA("CosmicID", MVAFilePath() + "/Mu2eEvtAna/data/cosmicid_MLP.weights.xml");
+        cosmic_id_->BookMVA("CosmicID", DataFilePath("data/cosmicid_MLP.weights.xml", MVAFilePath().Data()));
       } catch(const std::runtime_error& e) {
         std::cerr << "Error booking CosmicID! " << e.what() << std::endl;
         delete cosmic_id_;

@@ -19,6 +19,7 @@ mu2e_libs = [ 'mu2e_MCDataProducts',
 mainlib = helper.make_mainlib ( [
     'CLHEP',
     rootlibs,
+    'cetlib',
     'cetlib_except',
     'eventntuple'
     ] + mu2e_libs )

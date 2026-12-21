@@ -162,6 +162,7 @@ namespace Mu2eEvtAna {
       return Form("Unknown-%i", bit);
     }
 
+    // Legacy work-area root; only the last fallback of DataFilePath (see DataFilePath.hh)
     virtual TString MVAFilePath() {
       if(!gSystem) return "."; // default to working dir
       TString muse_dir = gSystem->Getenv("MUSE_WORK_DIR");
