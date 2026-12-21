@@ -1,6 +1,6 @@
 #ifndef __MU2E_EVT_ANA_UTILS_C__
 #define __MU2E_EVT_ANA_UTILS_C__
-#include "Mu2eEvtAna/scripts/datasets.C"
+#include "datasets.C"
 #include <fstream>
 #include <sstream>
 #include <algorithm>
@@ -10,17 +10,43 @@
 #include "TKey.h"
 
 /**
+ * Root directory of the Mu2eEvtAna package (the directory holding scripts/, data/, file_lists/ ...).
+ * Resolved in this order so the macros work from a work-area clone and from a read-only install (e.g. a musing):
+ *   1. environment variable MU2EEVTANA_DIR (a Mu2eEvtAna directory)
+ *   2. the directory containing this macro file (scripts/..)
+ *   3. ${MUSE_WORK_DIR}/Mu2eEvtAna
+ * Nothing is ever written under this directory.
+ */
+TString Mu2eEvtAnaDir() {
+  static TString root = "";
+  if(root != "") return root;
+  auto valid = [](const TString& dir) { return dir != "" && !gSystem->AccessPathName(dir + "/scripts/utils.C"); };
+  TString dir = gSystem->Getenv("MU2EEVTANA_DIR");
+  gSystem->ExpandPathName(dir);
+  if(!valid(dir)) {
+    dir = gSystem->DirName(gSystem->DirName(__FILE__)); // <root>/scripts/utils.C -> <root>
+    if(!gSystem->IsAbsoluteFileName(dir)) dir = gSystem->PrependPathName(gSystem->pwd(), dir);
+  }
+  if(!valid(dir)) {
+    const TString muse_dir = gSystem->Getenv("MUSE_WORK_DIR");
+    dir = (muse_dir != "") ? muse_dir + "/Mu2eEvtAna" : TString("");
+  }
+  if(!valid(dir)) {
+    printf("Mu2eEvtAnaDir: cannot locate the Mu2eEvtAna package (set MU2EEVTANA_DIR)\n");
+    return "";
+  }
+  root = dir;
+  return root;
+}
+
+/**
  * Get the input file list path for a given dataset
  */
 TString GetDatasetFileList(TString dataset_name) {
   for(auto config : DATA::datasets()) {
     if(config.name_ == dataset_name) {
-      TString dir = ".";
-      if(gSystem) {
-        TString muse_dir = gSystem->Getenv("MUSE_WORK_DIR");
-        if(muse_dir != "") dir = muse_dir;
-      }
-      return Form("%s/Mu2eEvtAna/file_lists/%s.files", dir.Data(), config.full_name_.Data());
+      const TString dir = Mu2eEvtAnaDir();
+      return Form("%s/file_lists/%s.files", dir.Data(), config.full_name_.Data());
     }
   }
   return "";
@@ -199,8 +225,8 @@ void KeepLatestRecords(TString file_name, const char* dir_name = "Ana") {
  * Merge output files using hadd
  */
 int MergeOutputFiles(TString output_file, TString merge_list_file) {
-  TString cmd = Form("bash ${MUSE_WORK_DIR}/Mu2eEvtAna/scripts/merge_hist_files.sh %s %s -f -c",
-                     output_file.Data(), merge_list_file.Data());
+  TString cmd = Form("bash %s/scripts/merge_hist_files.sh %s %s -f -c",
+                     Mu2eEvtAnaDir().Data(), output_file.Data(), merge_list_file.Data());
   const int status = gSystem->Exec(cmd.Data());
   if(status == 0) KeepLatestRecords(output_file);
   return status;

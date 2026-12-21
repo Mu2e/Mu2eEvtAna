@@ -1,7 +1,7 @@
 // Process the input datasets and write out histogram files
-#include "Mu2eEvtAna/scripts/datasets.C"
-#include "Mu2eEvtAna/scripts/utils.C"
-#include "Mu2eEvtAna/scripts/functions.C"
+#include "datasets.C"
+#include "utils.C"
+#include "functions.C"
 
 /**
    processes: Number of parallel processes to submit
@@ -115,8 +115,8 @@ int make_histograms(int processes = 1, TString dataset = "", const int mode = 1,
         presel_out << preselection_.Data() << "\n";
         presel_out.close();
       }
-      TString command = Form("(root.exe -q -b \"${MUSE_WORK_DIR}/Mu2eEvtAna/scripts/make_histograms.C(0, \\\"%s\\\", %i, \\\"%s\\\", %i, %lld, \\\"\\\", \\\"%s\\\", \\\"%s\\\")\" >| log/out_%s.log 2>&1) & echo $!",
-                             config.name_.Data(), mode, function, n_threads, max_entries, process_presel_file.Data(), selection_config_.Data(), config.name_.Data());
+      TString command = Form("(root.exe -q -b \"%s/scripts/make_histograms.C(0, \\\"%s\\\", %i, \\\"%s\\\", %i, %lld, \\\"\\\", \\\"%s\\\", \\\"%s\\\")\" >| log/out_%s.log 2>&1) & echo $!",
+                             Mu2eEvtAnaDir().Data(), config.name_.Data(), mode, function, n_threads, max_entries, process_presel_file.Data(), selection_config_.Data(), config.name_.Data());
       printf(" Submitting %-20s histogramming (%i threads)...\n", config.name_.Data(), n_threads);
       logs.push_back(Form("log/out_%s.log", config.name_.Data()));
       const int pid = TString(gSystem->GetFromPipe(command.Data())).Atoi();

@@ -49,6 +49,14 @@ root.exe -q -b 'Mu2eEvtAna/scripts/make_histograms.C(1, "my_files.txt", 1, "run1
 - **Remote files:** file lists are read over xrootd, which needs a token (`getToken`). A single local `/pnfs` file is
   read directly.
 - Keep threads plus any other jobs within the node's shared core budget.
+- **Relocatable:** the macros can be run by absolute path from any directory, e.g.
+  `root.exe -q -b '<path to Mu2eEvtAna>/scripts/make_histograms.C(1, "my_files.txt", 1, "cnv_ana", 1, 1e5)'`, from a
+  work-area clone or from a read-only install (such as a musing on cvmfs). The package root (data, `file_lists/`, the
+  sub-commands started for threads/processes) is taken from the environment variable `MU2EEVTANA_DIR` (a Mu2eEvtAna
+  directory) if set, else from the directory of the macro being run, else from `${MUSE_WORK_DIR}/Mu2eEvtAna`.
+  Nothing is written under the package root: outputs, `log/`, `temp/` and `output/` go to the current directory.
+  (The compiled analyzers still read the MVA weights from `${MUSE_WORK_DIR}/Mu2eEvtAna/data`, or from the current
+  directory if that is unset.)
 
 ### Analyzers
 

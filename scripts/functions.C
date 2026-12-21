@@ -1,7 +1,7 @@
 #ifndef __MU2E_EVT_ANA_FUNCTIONS_C__
 #define __MU2E_EVT_ANA_FUNCTIONS_C__
-#include "Mu2eEvtAna/scripts/datasets.C"
-#include "Mu2eEvtAna/scripts/utils.C"
+#include "datasets.C"
+#include "utils.C"
 #include "Mu2eEvtAna/inc/PhysicsWeights.hh"
 #include <fstream>
 #include <sstream>
@@ -258,8 +258,8 @@ int ProcessWithThreads(TString ana_func, TString input, int Mode,
   std::vector<int> pids;
 
   for(int t = 0; t < actual_n_threads; ++t) {
-    TString cmd = Form("(root.exe -q -b \"${MUSE_WORK_DIR}/Mu2eEvtAna/scripts/functions.C(\\\"%s\\\", \\\"%s\\\", \\\"%s\\\", \\\"%s\\\", %i, %lli, %lli, %i, %i, \\\"%s\\\", \\\"%s\\\")\" >| log/out_%s_thread_%i.log 2>&1) & echo $!",
-                       ana_func.Data(), info.class_name_.Data(), info.libraries_.Data(), dataset.Data(), Mode, max_entries, first_entry, t,
+    TString cmd = Form("(root.exe -q -b \"%s/scripts/functions.C(\\\"%s\\\", \\\"%s\\\", \\\"%s\\\", \\\"%s\\\", %i, %lli, %lli, %i, %i, \\\"%s\\\", \\\"%s\\\")\" >| log/out_%s_thread_%i.log 2>&1) & echo $!",
+                       Mu2eEvtAnaDir().Data(), ana_func.Data(), info.class_name_.Data(), info.libraries_.Data(), dataset.Data(), Mode, max_entries, first_entry, t,
                        (int) use_xrootd_, presel_file.Data(), config_path.Data(), dataset.Data(), t);
     cout << "Submitting thread " << t << ": " << cmd << endl;
     TString pid_str = gSystem->GetFromPipe(cmd.Data());
